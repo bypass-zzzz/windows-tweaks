@@ -6,6 +6,7 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src http://127.0.0.1:48921 http://127.0.0.1:48922; script-src 'self' 'unsafe-inline'">
     <title>Windows Tweaks // Windows Optimizations for Gaming</title>
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/dashboard.css">
     <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
     <script src="js/themes.js"></script>
     <script>
@@ -30,7 +31,7 @@
     <div id="bootOverlay">
         <div class="boot-rings" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="boot-inner">
-            <div class="boot-logo"><img src="assets/logo.jpg?v=3.1.11" alt="" onerror="this.parentNode.classList.add('boot-logo-fallback');this.remove()"></div>
+            <div class="boot-logo"><img src="assets/logo.jpg?v=3.2.0" alt="" onerror="this.parentNode.classList.add('boot-logo-fallback');this.remove()"></div>
             <div class="boot-title">WINDOWS TWEAKS</div>
             <div class="boot-bar"><div class="boot-fill"></div></div>
             <div class="boot-status" id="bootStatus">Warming up the engine…</div>
@@ -42,31 +43,20 @@
 
     <!-- TOP HEADER -->
     <header class="app-header">
-        <div class="brand-wrapper">
-            <div class="brand-logo-badge">
-                <img src="assets/logo.jpg?v=3.1.11" alt="Windows Tweaks" class="brand-logo-img">
-            </div>
-            <div class="brand-info">
-                <div class="brand-title">
-                    WINDOWS TWEAKS
-                    <span class="brand-tag">v3.1.11 KERNEL EDITION</span>
-                </div>
-                <div class="brand-subtitle">Windows Optimizations for Gaming</div>
-            </div>
-        </div>
-
+        <div class="studio-brand"><i></i>Windows Tweaks</div>
+        <button id="findButton"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6"/></svg> Find a setting <kbd>Ctrl K</kbd></button>
         <div class="header-actions">
             <button id="btnCreateRestore" class="btn btn-secondary btn-sm" title="Create Windows System Restore Point">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                Safety Restore Point
+                Restore point
             </button>
             <button id="btnRevertDefaults" class="btn btn-secondary btn-sm" title="Revert all settings to Windows factory defaults">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                Restore Defaults
+                Reset defaults
             </button>
             <button id="btnCheckUpdates" class="btn btn-secondary btn-sm" title="Check for app updates">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-                <span id="updateButtonLabel">Check for Updates</span>
+                <span id="updateButtonLabel">Check for updates</span>
             </button>
             <button id="btnThemeToggle" class="theme-toggle" title="Change theme" aria-haspopup="dialog" aria-expanded="false">
                 <span class="dot"></span>
@@ -93,17 +83,27 @@
 
     <!-- NAVIGATION BAR -->
     <nav class="nav-bar">
+        <small>Workspace</small>
         <button class="nav-tab active" data-tab="tab-overview" title="Overview & Telemetry">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
             Overview
         </button>
+        <button class="nav-tab" data-tab="tab-routing" title="General Tweaks">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            General tweaks
+        </button>
+        <button class="nav-tab" data-tab="tab-advanced" title="Performance Tweaks">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            Performance
+        </button>
+        <small>System</small>
+        <button class="nav-tab" data-tab="tab-system" title="Kernel & Latency Tuning">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+            System tuning
+        </button>
         <button class="nav-tab" data-tab="tab-network" title="Network & Ping Lab">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
             Network
-        </button>
-        <button class="nav-tab" data-tab="tab-system" title="Kernel & Latency Tuning">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
-            Kernel
         </button>
         <button class="nav-tab" data-tab="tab-processes" title="Processes & Debloater">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
@@ -111,24 +111,18 @@
         </button>
         <button class="nav-tab" data-tab="tab-startup" title="Startup Apps">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-            Startup
+            Startup apps
         </button>
         <button class="nav-tab" data-tab="tab-services" title="Windows Services">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
             Services
         </button>
-        <button class="nav-tab" data-tab="tab-advanced" title="Performance Tweaks">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-            Performance
-        </button>
-        <button class="nav-tab" data-tab="tab-routing" title="General Tweaks">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-            General
-        </button>
+        <small>History</small>
         <button class="nav-tab" data-tab="tab-terminal" title="Execution Console">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-            Console
+            Activity log
         </button>
+        <div class="rail-footer">Windows Tweaks <span>v3.2.0</span></div>
     </nav>
 
     <!-- MAIN APP CONTAINER -->
@@ -137,131 +131,78 @@
         <!-- TAB 1: OVERVIEW & TELEMETRY -->
         <section id="tab-overview" class="tab-pane active">
             
-            <!-- Hardware Specs Pill -->
-            <div class="specs-bar" id="hardwareSpecsBar">
-                <div class="spec-item"><span class="pulse-dot" style="color:#ffffff"></span><strong>CPU:</strong> <span id="specCpu">Detecting...</span></div>
-                <div class="spec-item"><strong>GPU:</strong> <span id="specGpu">Detecting...</span></div>
-                <div class="spec-item"><strong>NIC:</strong> <span id="specNic">Detecting...</span></div>
-                <div class="spec-item"><strong>OS:</strong> <span id="specOs">Detecting...</span></div>
+            <div class="page-heading">
+                <h1>Overview</h1>
+                <span id="engineState" role="status">Connecting…</span>
+                <button class="soft-action" id="compareBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16h18M7 16v-5m5 5V5m5 11V9"/></svg> Compare performance</button>
             </div>
-
-            <!-- Top Metric Tiles -->
-            <div class="grid-cols-4">
-                <!-- Ping Latency -->
-                <div class="card metric-card">
-                    <div class="metric-header">
-                        <span class="metric-label">Network Ping</span>
-                        <div class="metric-icon-wrap">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-                        </div>
-                    </div>
-                    <div class="metric-value-row">
-                        <span class="metric-value" id="valPing">--</span>
-                        <span class="metric-unit">ms</span>
-                    </div>
-                    <div class="metric-sub">
-                        <span>Target: Cloudflare (1.1.1.1)</span>
-                        <span id="valJitter" class="badge badge-active">Jitter: 0ms</span>
-                    </div>
+            <div class="metrics">
+                <div class="reading" style="--ink:#4ce7bc">
+                    <div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h12v12H6z M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4M10 10h4v4h-4z"/></svg>CPU usage</div>
+                    <strong id="valCpu">—</strong><span>%</span>
+                    <canvas aria-hidden="true" id="cpuTrend"></canvas>
                 </div>
-
-                <!-- CPU Load -->
-                <div class="card metric-card">
-                    <div class="metric-header">
-                        <span class="metric-label">CPU Activity</span>
-                        <div class="metric-icon-wrap">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
-                        </div>
-                    </div>
-                    <div class="metric-value-row">
-                        <span class="metric-value" id="valCpu">--</span>
-                        <span class="metric-unit">%</span>
-                    </div>
-                    <div class="progress-bar-wrap">
-                        <div class="progress-bar-fill" id="barCpu" style="width: 0%;"></div>
-                    </div>
-                    <div class="metric-sub">
-                        <span id="valCpuFreq">&#8212;</span>
-                        <span id="badgeTimer" class="badge badge-neutral">Invariant TSC</span>
-                    </div>
+                <div class="reading" style="--ink:#af94ff">
+                    <div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v11H3z M7 10v3m5-3v3m5-3v3M6 17v2m4-2v2m4-2v2m4-2v2"/></svg>Memory</div>
+                    <strong id="valRam">—</strong><span id="valRamTotal">GB</span>
+                    <canvas aria-hidden="true" id="ramTrend"></canvas>
                 </div>
-
-                <!-- RAM Usage & Purge -->
-                <div class="card metric-card">
-                    <div class="metric-header">
-                        <span class="metric-label">Physical Memory</span>
-                        <button id="btnQuickPurgeRam" class="btn btn-secondary btn-sm" style="padding:2px 8px; font-size:0.68rem;" title="Purge Standby List Cache">Purge RAM</button>
-                    </div>
-                    <div class="metric-value-row">
-                        <span class="metric-value" id="valRam">--</span>
-                        <span class="metric-unit" id="valRamTotal">/ -- GB</span>
-                    </div>
-                    <div class="progress-bar-wrap">
-                        <div class="progress-bar-fill" id="barRam" style="width: 0%;"></div>
-                    </div>
-                    <div class="metric-sub">
-                        <span id="valRamSpeed">-- MT/s</span>
-                        <span id="badgeKernelRam" class="badge badge-neutral">Kernel In RAM</span>
-                    </div>
+                <div class="reading" style="--ink:#f8b965">
+                    <div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Processes</div>
+                    <strong id="valProcesses">—</strong><span></span>
+                    <canvas aria-hidden="true" id="procTrend"></canvas>
                 </div>
-
-                <!-- Running Processes -->
-                <div class="card metric-card">
-                    <div class="metric-header">
-                        <span class="metric-label">Active Processes</span>
-                        <div class="metric-icon-wrap">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-                        </div>
-                    </div>
-                    <div class="metric-value-row">
-                        <span class="metric-value" id="valProcesses">--</span>
-                        <span class="metric-unit">tasks</span>
-                    </div>
-                    <div class="metric-sub" style="margin-top:14px;">
-                        <span id="lblTelemetry">Telemetry &#8212;</span>
-                        <span id="badgeDebloated" class="badge badge-neutral">Debloated &#8212;</span>
-                    </div>
+                <div class="reading" style="--ink:#60baff">
+                    <div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M9 16q3-3 6 0M12 20h.1"/></svg>Latency</div>
+                    <strong id="valPing">—</strong><span>ms</span>
+                    <canvas aria-hidden="true" id="pingTrend"></canvas>
                 </div>
             </div>
-
-            <!-- Two Columns: Live Ping Canvas + Core Tweaks Status -->
-            <div class="grid-cols-2">
-                <!-- Ping Graph Canvas -->
-                <div class="card">
-                    <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                            Real-Time Latency Stream
-                        </div>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <span class="badge badge-active"><span class="pulse-dot"></span> LIVE 1.1.1.1</span>
-                            <button id="btnManualPing" class="btn btn-secondary btn-sm" style="padding:3px 10px;">Ping Now</button>
-                        </div>
-                    </div>
-                    <div style="height: 180px; width: 100%; position: relative;">
-                        <canvas id="pingCanvas" style="width: 100%; height: 100%; border-radius:8px; background: rgba(0,0,0,0.2);"></canvas>
-                    </div>
-                    <div style="display:flex; justify-content:space-between; margin-top:10px; font-size:0.72rem; color:var(--text-muted); font-family:var(--font-mono);">
-                        <span>MIN: <strong id="pingMin" style="color:#fff;">--</strong> ms</span>
-                        <span>AVG: <strong id="pingAvg" style="color:#fff;">--</strong> ms</span>
-                        <span>MAX: <strong id="pingMax" style="color:#fff;">--</strong> ms</span>
-                        <span>JITTER: <strong id="pingJitter" style="color:#a1a1aa;">--</strong> ms</span>
-                    </div>
-                </div>
-
-                <!-- Core Optimization Checklist -->
-                <div class="card">
-                    <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                            Optimization Engine Status
-                        </div>
-                    </div>
-                    <div class="tweak-list" id="quickAuditList">
-                        <!-- Populated dynamically via JS -->
-                    </div>
-                </div>
+            <div class="section-heading"><h2>Optimization profiles</h2>
+                <button id="undoChanges" class="text-action" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2"/></svg> Undo changes</button>
             </div>
+            <div class="profiles">
+                <button class="profile" data-profile="Everyday" disabled>
+                    <canvas aria-hidden="true"></canvas>
+                    <strong><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v13H3zM12 17v3m-5 0h10"/></svg>Everyday</strong>
+                    <span>A lighter desktop with fewer prompts.</span>
+                    <b>Review changes <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></b>
+                </button>
+                <button class="profile" data-profile="Gaming" disabled>
+                    <canvas aria-hidden="true"></canvas>
+                    <strong><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h6c3-2 5 0 6 5l1 6c0 3-3 3-6-1H8c-3 4-6 4-6 1l1-6c1-5 3-7 6-5zM6 11h4m-2-2v4m7-3h.1m2 2h.1"/></svg>Gaming</strong>
+                    <span>Reduce interruptions and recording overhead.</span>
+                    <b>Review changes <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></b>
+                </button>
+                <button class="profile" data-profile="Privacy" disabled>
+                    <canvas aria-hidden="true"></canvas>
+                    <strong><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6"/></svg>Privacy</strong>
+                    <span>Limit tracking and cloud suggestions.</span>
+                    <b>Review changes <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></b>
+                </button>
+            </div>
+            <div class="overview-bottom">
+                <section class="panel">
+                    <div class="section-heading"><h2>System details</h2><button class="text-action" data-open="tab-system">System <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
+                    <dl class="hardware">
+                        <dt>Processor</dt><dd id="specCpu">Detecting…</dd>
+                        <dt>Graphics</dt><dd id="specGpu">Detecting…</dd>
+                        <dt>Memory</dt><dd id="valRamSpeed">Detecting…</dd>
+                        <dt>Network</dt><dd id="specNic">Detecting…</dd>
+                        <dt>Windows</dt><dd id="specOs">Detecting…</dd>
+                    </dl>
+                    <div class="plan-row"><label for="planPicker">Power plan</label><select id="planPicker" disabled><option>Loading…</option></select><button id="setPlan" class="text-action" disabled>Apply</button></div>
+                </section>
+                <section class="panel latency-panel">
+                    <div class="section-heading"><h2>Network latency</h2><button id="btnManualPing" class="text-action">Ping now <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
+                    <div class="chart-meta">Cloudflare · 1.1.1.1 <span id="valJitter">Waiting for samples</span></div>
+                    <div class="ping-frame"><canvas id="pingCanvas" aria-label="Recent ping times to Cloudflare"></canvas></div>
+                    <div class="ping-stats"><span>Min <strong id="pingMin">—</strong> ms</span><span>Avg <strong id="pingAvg">—</strong> ms</span><span>Max <strong id="pingMax">—</strong> ms</span><span>Range <strong id="pingJitter">—</strong> ms</span></div>
+                </section>
+            </div>
+            <section class="panel"><div class="section-heading"><h2>Quick settings</h2><button class="text-action" data-open="tab-routing">Browse catalog <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
+                <div id="quickAuditList" class="tweak-list"></div>
+            </section>
         </section>
 
         <!-- TAB 2: NETWORK & PING LAB -->
@@ -277,7 +218,7 @@
                         </div>
                     </div>
                     <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:16px;">
-                        1500 is the standard Ethernet MTU and the fastest setting. This app used to force 1280 on the belief that a smaller packet always means less latency, which is backwards - 1280 is the IPv6 minimum, not an optimisation. The fragmentation probe that decided this at runtime was unreliable, so the value is simply fixed at 1500.
+                        1500 bytes is common on Ethernet. A VPN, tunnel or PPPoE connection may need a smaller MTU. Check your network requirements before changing it.
                     </p>
                     <div style="background:rgba(255,255,255,0.02); padding:16px; border-radius:var(--radius-md); border:1px solid var(--border-subtle); margin-bottom:16px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -289,7 +230,7 @@
                             <span style="font-family:var(--font-mono); font-size:0.78rem; color:#fff;">1500</span>
                         </div>
                     </div>
-                    <button id="btnApplyGamingMtu" class="btn btn-primary btn-sm" style="width:100%;">Set Best MTU (1500)</button>
+                    <button id="btnApplyGamingMtu" class="btn btn-primary btn-sm" style="width:100%;">Set MTU to 1500</button>
                 </div>
                 <!-- DNS Benchmark & Switcher -->
                 <div class="card">
@@ -390,7 +331,7 @@
                         <div class="tweak-item">
                             <div class="tweak-left">
                                 <div class="tweak-name">Disable Delayed ACKs (TcpAckFrequency = 1)</div>
-                                <div class="tweak-desc">Forces Windows to acknowledge every incoming TCP packet instantly (zero millisecond delay).</div>
+                                <div class="tweak-desc">Request more frequent TCP acknowledgments. This can increase traffic and has no effect on UDP game packets.</div>
                             </div>
                             <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="tcpAckFreq"><span class="slider"></span></label>
                         </div>
@@ -464,7 +405,8 @@
                         Lower-latency network settings, grouped with the lab above so everything network-related lives in one place.
                         Each one states who should not enable it.
                     </p>
-                    <div id="networkGroups" style="display:flex; flex-direction:column; gap:18px;">
+                    <input id="networkSearch" type="search" class="adv-search" placeholder="Filter network tweaks" aria-label="Filter network tweaks">
+                <div id="networkGroups" style="display:flex; flex-direction:column; gap:18px;">
                         <div style="color:var(--text-muted); font-size:0.8rem;">Loading&hellip;</div>
                     </div>
                 </div>
@@ -532,16 +474,16 @@
                     <div class="tweak-list">
                         <div class="tweak-item">
                             <div class="tweak-left">
-                                <div class="tweak-name">Disable Dynamic Ticks (Prevent Timer Drift)</div>
-                                <div class="tweak-desc">Stops CPU timer frequency changes during gaming, eliminating timer drift and micro-stutters.</div>
+                                <div class="tweak-name">Disable dynamic ticks (advanced)</div>
+                                <div class="tweak-desc">Change how idle timer ticks are handled. Intended for troubleshooting. Can increase power use.</div>
                             </div>
                             <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="dynamicTick"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
                             <div class="tweak-left">
-                                <div class="tweak-name">Enforce Native Invariant TSC (useplatformtick)</div>
-                                <div class="tweak-desc">Forces Windows kernel to use high-precision sub-microsecond hardware CPU timestamp counters.</div>
+                                <div class="tweak-name">Force the platform tick (advanced)</div>
+                                <div class="tweak-desc">Force a platform timer for clock ticks. Use for diagnostics only. Restart required.</div>
                             </div>
                             <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="platformTick"><span class="slider"></span></label>
                         </div>
@@ -549,7 +491,7 @@
                         <div class="tweak-item">
                             <div class="tweak-left">
                                 <div class="tweak-name">Lock Windows Kernel in RAM (DisablePagingExecutive)</div>
-                                <div class="tweak-desc">Locks core Windows kernel and drivers into physical RAM, eliminating SSD page hitches during intense gameplay.</div>
+                                <div class="tweak-desc">Keep more kernel code resident in memory. This reduces available RAM and may hurt performance under memory pressure.</div>
                             </div>
                             <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="kernelRamLock"><span class="slider"></span></label>
                         </div>
@@ -623,7 +565,7 @@
                         <div class="tweak-item">
                             <div class="tweak-left">
                                 <div class="tweak-name">Lock CPU to Max Frequency</div>
-                                <div class="tweak-desc">Pins CPU min/max to 100% so clocks never ramp mid-fight (no boost lag).</div>
+                                <div class="tweak-desc">Request 100% minimum and maximum processor state. Can increase heat and power use and reduce sustained performance.</div>
                             </div>
                             <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="cpuBoost"><span class="slider"></span></label>
                         </div>
@@ -655,7 +597,7 @@
                     <div class="card-header">
                         <div class="card-title">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                            Live Process Manager & Standby Purge
+                            Processes
                         </div>
                         <div style="display:flex; gap:8px;">
                             <button id="btnRefreshProcesses" class="btn btn-secondary btn-sm">Refresh</button>
@@ -663,17 +605,18 @@
                         </div>
                     </div>
                     <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                        Live top memory & CPU consumers. Detects background bloatware tasks (OneDrive, Edge Update, Updaters).
+                        CPU shows the share of total processor capacity used since the previous sample. Refreshes every three seconds.
                     </p>
 
-                    <div class="table-wrapper" style="max-height: 280px; overflow-y:auto;">
+                    <div class="process-filters"><input type="search" id="processSearch" class="adv-search" aria-label="Filter processes" placeholder="Find a process or PID"><select id="processSort" aria-label="Sort processes"><option value="memoryMB">Most memory</option><option value="cpuPercent">Most CPU</option></select></div>
+                    <div class="table-wrapper" style="max-height: 400px; overflow-y:auto;">
                         <table class="data-table">
                             <thead>
                                 <tr>
                                     <th>Process</th>
                                     <th>PID</th>
                                     <th>Memory</th>
-                                    <th>Category</th>
+                                    <th>CPU</th>
                                     <th>Action</th>
                                 </tr>
                             </thead>
@@ -796,19 +739,8 @@
                       <span class="badge badge-neutral" id="advCount">…</span>
                   </div>
                   <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                      Only tweaks with a real, measurable performance mechanism are listed here — audited against what Windows ships as default.
-                      Items marked ↻ need a reboot.
+                      Review the trade-offs before applying a change. Settings marked ↻ require a restart.
                   </p>
-                  <div class="adv-legend">
-                      <div class="adv-legend-row">
-                          <span class="badge badge-warning">PERF</span>
-                          <span>Trades something &mdash; security, battery or stability &mdash; for measurable speed. Each one states who should <em>not</em> enable it, and why.</span>
-                      </div>
-                      <div class="adv-legend-row">
-                          <span class="badge badge-danger">unverified</span>
-                          <span>The intent is sound but the exact registry value has not been confirmed on this Windows build. Enable at your own judgement.</span>
-                      </div>
-                </div>
                 <input id="advSearch" class="adv-search" type="text" placeholder="Filter tweaks… (e.g. dns, mouse, telemetry)" autocomplete="off">
                 <div id="advGroups" style="display:flex; flex-direction:column; gap:20px; margin-top:16px;">
                     <div style="color:var(--text-muted); font-size:0.8rem;">Loading catalog…</div>
@@ -827,14 +759,12 @@
                     <span class="badge badge-neutral" id="gamingCount">…</span>
                 </div>
                 <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                    Everything that is not a measured performance tweak or a network setting. Privacy, interface, AI, updates and system housekeeping.
-                    Every switch reads your live system state first, so ON means the tweak is applied and OFF means stock Windows.
+                    Select a category or search by feature. Windows may require a sign-out or restart to reflect a change.
                 </p>
-                <div class="adv-legend">
-                    <div class="adv-legend-row">
-                        <span class="badge badge-warning">PERF</span>
-                        <span>Changes measurable performance. Still read the guidance &mdash; some trade security or battery for speed, and the note says who should not enable it.</span>
-                    </div>
+                <div class="filter-bar">
+                    <input id="catalogSearch" class="adv-search" type="search" placeholder="Search general tweaks" aria-label="Filter general tweaks">
+                    <select id="categoryFilter" aria-label="Category"><option value="">All categories</option></select>
+                    <select id="stateFilter" aria-label="Setting status"><option value="">Any status</option><option value="active">Applied</option><option value="inactive">Available</option><option value="reboot">Needs restart</option></select>
                 </div>
                 <div id="gamingGroups" style="display:flex; flex-direction:column; gap:20px; margin-top:16px;">
                     <div style="color:var(--text-muted); font-size:0.8rem;">Loading&hellip;</div>
@@ -863,6 +793,24 @@
         </section>
 
     </main>
+
+    <dialog id="reviewDialog" aria-labelledby="reviewTitle">
+        <div class="section-heading"><h2 id="reviewTitle"></h2><button class="close-dialog" aria-label="Close">×</button></div>
+        <p id="reviewDetail"></p>
+        <div id="reviewList"></div>
+        <div class="dialog-footer"><span role="status" id="reviewStatus"></span><button class="btn btn-primary" id="applySelected">Apply selected</button></div>
+    </dialog>
+    <dialog id="compareDialog" aria-labelledby="compareTitle">
+        <div class="section-heading"><h2 id="compareTitle">Compare performance</h2><button class="close-dialog" aria-label="Close">×</button></div>
+        <p>Record a baseline, change your settings, then record again with the same apps open. Each run averages 10 live samples, about 20 seconds.</p>
+        <div id="comparison"></div>
+        <div class="dialog-footer"><span role="status" id="sampleStatus"></span><button id="sampleButton" class="btn btn-primary">Record baseline</button></div>
+    </dialog>
+    <dialog id="findDialog" aria-labelledby="findTitle">
+        <div class="section-heading"><h2 id="findTitle">Find a setting</h2><button class="close-dialog" aria-label="Close">×</button></div>
+        <input id="globalSearch" type="search" class="adv-search" placeholder="Search by name, category or description" aria-label="Search settings" autofocus>
+        <div id="findResults"></div>
+    </dialog>
 
     <!-- TOAST CONTAINER -->
     <div class="toast-container" id="toastContainer"></div>
@@ -903,6 +851,7 @@
     </div>
 
     <script src="js/app.js"></script>
+    <script src="js/dashboard.js"></script>
     <script>
         if (window.electronAPI) {
             document.getElementById('winMinimize').addEventListener('click', () => window.electronAPI.minimize());

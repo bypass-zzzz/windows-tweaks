@@ -414,18 +414,23 @@ function Get-PowerSettingValue($sub, $setting, [switch]$Dc) {
 #
 # This machine can carry several Hybred copies that differ only in Minimum processor
 # state (100 vs 0), so prefer the one pinned at 100.
-function Get-PreferredPowerScheme {
-    $SUB_PROC = '54533251-82be-4824-96c1-47b60b740d00'
-    $PROCTHROTTLEMIN = '893dee8e-2bef-41e0-89c6-b55d0929964c'
-
+function Get-PowerPlans {
     $found = @()
     foreach ($line in (& powercfg.exe /list 2>$null)) {
         $t = $line.ToString()
         if ($t -match '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\((.+)\)\s*\*?\s*$') {
-            $found += [pscustomobject]@{ Guid = $Matches[1]; Name = $Matches[2].Trim() }
+            $found += [pscustomobject]@{ Guid = $Matches[1]; Name = $Matches[2].Trim(); Active = $t.TrimEnd().EndsWith("*") }
         }
     }
 
+    return $found
+}
+
+function Get-PreferredPowerScheme {
+    $SUB_PROC = '54533251-82be-4824-96c1-47b60b740d00'
+    $PROCTHROTTLEMIN = '893dee8e-2bef-41e0-89c6-b55d0929964c'
+
+    $found = @(Get-PowerPlans)
     $hybred = @($found | Where-Object { $_.Name -match 'Hybr[ei]d' })
     if ($hybred.Count -gt 0) {
         foreach ($h in $hybred) {
@@ -1307,22 +1312,40 @@ function Get-BloatServices {
     return @($list | Sort-Object @{ Expression = { $order[$_.group] } }, name)
 }
 
-function Get-ProcessList {
-    $processes = Get-Process -ErrorAction SilentlyContinue | Sort-Object WorkingSet64 -Descending | Select-Object -First 25
-    $list = @()
-    $bloatNames = @("OneDrive", "MicrosoftEdgeUpdate", "GoogleUpdate", "mDNSResponder", "GameBar", "Cortana", "XboxAppServices", "SearchApp", "YourPhone", "PhoneExperienceHost")
+$script:ProcessSample = @{}
+$script:ProcessSampleTime = 0
+$script:ProtectedNames = @('lsass','csrss','winlogon','services','smss','wininit','System','Registry',
+    'Idle','MemCompression','SecurityHealthService','MsMpEng','dwm','svchost','fontdrvhost',
+    'ntoskrnl','conhost','explorer','Windows Tweaks')
 
-    foreach ($p in $processes) {
-        $isBloat = ($bloatNames -contains $p.ProcessName) -or ($p.ProcessName -match "Update|Crash|Telemetry|Feedback")
-        $list += @{
+function Get-ProcessList {
+    $now = $script:Clock.Elapsed.TotalSeconds
+    $elapsed = $now - $script:ProcessSampleTime
+    $next = @{}
+    $list = foreach ($p in (Get-Process -ErrorAction SilentlyContinue)) {
+        $start = $p.StartTime
+        $identity = if ($start) { "$($p.Id)-$($start.Ticks)" } else { $null }
+        $load = $null
+        if ($identity -and $null -ne $p.CPU -and $p.Id -ne 0) {
+            $next[$identity] = $p.CPU
+            if ($elapsed -gt 0 -and $elapsed -lt 15 -and $script:ProcessSample.ContainsKey($identity)) {
+                $delta = $p.CPU - $script:ProcessSample[$identity]
+                $load = [Math]::Round([Math]::Min(100.0, [Math]::Max(0.0, 100.0 * $delta / $elapsed / [Environment]::ProcessorCount)),1)
+            }
+        }
+        @{
             id = $p.Id
+            identity = $identity
             name = $p.ProcessName
             memoryMB = [Math]::Round($p.WorkingSet64 / 1MB, 1)
-            cpu = if ($p.CPU) { [Math]::Round($p.CPU, 1) } else { 0 }
-            isBloat = $isBloat
+            cpu = if ($null -ne $p.CPU) { [Math]::Round($p.CPU, 1) } else { $null }
+            cpuPercent = $load
+            protected = (-not $identity -or $p.Id -eq $PID -or $p.SessionId -eq 0 -or $p.ProcessName -in $script:ProtectedNames)
         }
     }
-    return $list
+    $script:ProcessSampleTime = $now
+    $script:ProcessSample = $next
+    return $list | Sort-Object { $_.memoryMB } -Descending
 }
 
 function Purge-StandbyRam {
@@ -1366,15 +1389,76 @@ function Purge-StandbyRam {
 # value off = "__REMOVE__" means Windows ships the value absent.
 # -----------------------------------------------------------------------------
 $script:RegTweaks = @(
+    @{ id="dxVrr"; category="Gaming"; label="Variable refresh rate for games"; desc="Allow Windows to use variable refresh in supported games on a compatible display. Restart the game after changing this."; path="HKCU:\Software\Microsoft\DirectX\UserGpuPreferences"; type="merge"; valueName="DirectXUserGlobalSettings"; mergeKey="VRROptimizeEnable"; mergeOn="1"; mergeOff="0"; defaultOn=$true; reboot=$false; perf=$true; caution="Try switching this off if you see brightness flicker." },
+    @{ id="audioDucking"; category="Gaming"; label="Keep game volume during calls"; desc="Prevent Windows from lowering other audio when you join a voice chat."; path="HKCU:\Software\Microsoft\Multimedia\Audio"; values=@(@{name="UserDuckingPreference";type="DWord";on=3;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="altTabWindows"; category="Gaming"; label="Show only windows in Alt+Tab"; desc="Keep individual browser tabs out of the Windows task switcher."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="MultiTaskingAltTabFilter";type="DWord";on=3;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="noCaptureHistory"; category="Gaming"; label="Stop rolling game clips"; desc="Turn off recording of recent gameplay. You can still record manually if Game Bar capture is enabled."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR"; values=@(@{name="HistoricalCaptureEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="edgeStartup"; category="Browser"; label="Stop Edge preloading at sign-in"; desc="Release resources used to keep Edge ready for a faster launch."; path="HKLM:\SOFTWARE\Policies\Microsoft\Edge"; values=@(@{name="StartupBoostEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Applies to all users. Opening Edge may take longer." },
+    @{ id="edgeBackground"; category="Browser"; label="Close Edge background apps"; desc="Stop extensions and apps from staying active after the last Edge window closes."; path="HKLM:\SOFTWARE\Policies\Microsoft\Edge"; values=@(@{name="BackgroundModeEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Applies to all users. Background notifications may stop." },
+    @{ id="edgeSleeping"; category="Browser"; label="Put inactive Edge tabs to sleep"; desc="Allow Edge to suspend idle tabs and reclaim resources."; path="HKLM:\SOFTWARE\Policies\Microsoft\Edge"; values=@(@{name="SleepingTabsEnabled";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Applies to all users. Some tabs need time to wake up." },
+    @{ id="edgeSidebar"; category="Browser"; label="Hide the Edge sidebar"; desc="Remove sidebar apps and their shortcuts for all Edge profiles."; path="HKLM:\SOFTWARE\Policies\Microsoft\Edge"; values=@(@{name="HubsSidebarEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="edgeCompose"; category="Browser"; label="Disable inline writing assistance"; desc="Turn off Edge AI writing prompts in text fields for all users."; path="HKLM:\SOFTWARE\Policies\Microsoft\Edge"; values=@(@{name="ComposeInlineEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="edgeHistoryAI"; category="Browser"; label="Disable AI history search"; desc="Use standard Edge history search on supported browser versions."; path="HKLM:\SOFTWARE\Policies\Microsoft\Edge"; values=@(@{name="EdgeHistoryAISearchEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="edgeContext"; category="Browser"; label="Keep page content out of Copilot"; desc="Restrict Edge from sharing the current page with Copilot for all users."; path="HKLM:\SOFTWARE\Policies\Microsoft\Edge"; values=@(@{name="CopilotPageContext";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="appTracking"; category="Privacy"; label="Stop tracking app launches"; desc="Limit personalization of Start and search based on the apps you open."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="Start_TrackProgs";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="searchHistory"; category="Privacy"; label="Stop saving local search history"; desc="Stop Windows Search remembering new queries on this device."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings"; values=@(@{name="IsDeviceSearchHistoryEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="storeSearch"; category="Privacy"; label="Hide Store suggestions"; desc="Reduce Microsoft Store suggestions in Windows Search."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings"; values=@(@{name="IsStoreSuggestionsEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="cloudPersonal"; category="Privacy"; label="Exclude personal cloud results"; desc="Keep Microsoft account content out of Windows Search."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings"; values=@(@{name="IsMSACloudSearchEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="cloudWork"; category="Privacy"; label="Exclude work cloud results"; desc="Keep work and school account content out of Windows Search."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings"; values=@(@{name="IsAADCloudSearchEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="typingInsights"; category="Privacy"; label="Turn off typing insights"; desc="Stop Windows collecting keyboard productivity statistics."; path="HKCU:\Software\Microsoft\input\Settings"; values=@(@{name="InsightsEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="languagePrivacy"; category="Privacy"; label="Limit language-based web suggestions"; desc="Opt out of sharing your Windows language list for local website content."; path="HKCU:\Control Panel\International\User Profile"; values=@(@{name="HttpAcceptLanguageOptOut";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="sharePromos"; category="Privacy"; label="Hide promoted apps in Share"; desc="Show installed share targets without promotional app suggestions."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP"; values=@(@{name="EnablePromotionalAppsForShare";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="settingsPromos"; category="Privacy"; label="Reduce Settings suggestions"; desc="Turn off recommended content in Windows Settings."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; values=@(@{name="SubscribedContent-338393Enabled";type="DWord";on=0;off="__REMOVE__"}, @{name="SubscribedContent-353694Enabled";type="DWord";on=0;off="__REMOVE__"}, @{name="SubscribedContent-353696Enabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="preinstalled"; category="Privacy"; label="Limit preinstalled app suggestions"; desc="Disable automatic app provisioning suggestions for this account."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; values=@(@{name="PreInstalledAppsEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="onlineSpeech"; category="Privacy"; label="Turn off online speech recognition"; desc="Withdraw consent for cloud speech recognition."; path="HKCU:\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy"; values=@(@{name="HasAccepted";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Online dictation may stop working." },
+    @{ id="welcomeOff"; category="Notifications"; label="Skip the Windows welcome tour"; desc="Hide the welcome experience that can appear after updates."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; values=@(@{name="SubscribedContent-310093Enabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="setupOff"; category="Notifications"; label="Skip finish-setup prompts"; desc="Dismiss suggestions to finish setting up your device after sign-in."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement"; values=@(@{name="ScoobeSystemSettingEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="tipAlerts"; category="Notifications"; label="Mute Windows tips"; desc="Stop pop-ups with hints and suggestions while using Windows."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; values=@(@{name="SubscribedContent-338389Enabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="startPromos"; category="Notifications"; label="Hide Start app suggestions"; desc="Reduce promoted app suggestions in the Start menu."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; values=@(@{name="SystemPaneSuggestionsEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="notifySound"; category="Notifications"; label="Mute notification sounds"; desc="Keep visual notifications while silencing their sounds."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings"; values=@(@{name="NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="lockNotifications"; category="Notifications"; label="Hide lock screen notifications"; desc="Keep ordinary notification banners private while the screen is locked."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings"; values=@(@{name="NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="startupAlerts"; category="Notifications"; label="Alert me about new startup apps"; desc="Show a notification when supported apps register to launch at sign-in."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Windows.SystemToast.StartupApp"; values=@(@{name="Enabled";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="accountAlerts"; category="Notifications"; label="Hide Settings account suggestions"; desc="Reduce account reminders in the Windows Settings app."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\SystemSettings\AccountNotifications"; values=@(@{name="EnableAccountNotifications";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="hideRecent"; category="Explorer"; label="Hide recent files"; desc="Remove the recent files list from Explorer Home."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer"; values=@(@{name="ShowRecent";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="hideFrequent"; category="Explorer"; label="Hide frequent folders"; desc="Show pinned folders without automatic suggestions in Quick Access."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer"; values=@(@{name="ShowFrequent";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="hideCloudFiles"; category="Explorer"; label="Hide cloud files in Home"; desc="Keep cloud file suggestions out of Explorer Home."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer"; values=@(@{name="ShowCloudFilesInQuickAccess";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="syncPromos"; category="Explorer"; label="Hide sync provider prompts"; desc="Reduce OneDrive promotions in File Explorer."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="ShowSyncProviderNotifications";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="compactExplorer"; category="Explorer"; label="Use compact spacing"; desc="Fit more items into each File Explorer window on Windows 11."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="UseCompactMode";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="iconsOnly"; category="Explorer"; label="Skip thumbnail previews"; desc="Use file icons to reduce preview generation in large media folders."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="IconsOnly";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="explorerIsolation"; category="Explorer"; label="Isolate folder windows"; desc="Run folder windows separately from the desktop shell. Uses more memory."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="SeparateProcess";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="itemChecks"; category="Explorer"; label="Select files with checkboxes"; desc="Select multiple files without holding Ctrl."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="AutoCheckSelect";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="expandPath"; category="Explorer"; label="Expand to the current folder"; desc="Follow the open directory in the navigation tree."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="NavPaneExpandToCurrentFolder";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="noPreview"; category="Explorer"; label="Disable preview handlers"; desc="Avoid loading file preview handlers in Explorer preview panes."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="ShowPreviewHandlers";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="noInfoTips"; category="Explorer"; label="Hide file tooltips"; desc="Skip file and folder information pop-ups on hover."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="ShowInfoTip";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="selection"; category="Explorer"; label="Simplify the selection rectangle"; desc="Draw an outline when selecting several desktop items."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="ListviewAlphaSelect";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="iconShadow"; category="Explorer"; label="Remove icon text shadows"; desc="Turn off drop shadows on desktop icon labels."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="ListviewShadow";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="You may need to reopen Explorer or sign out." },
+    @{ id="scrollbars"; category="Interface"; label="Always show scrollbars"; desc="Keep scrollbars visible in supported Windows apps."; path="HKCU:\Control Panel\Accessibility"; values=@(@{name="DynamicScrollbars";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="taskView"; category="Interface"; label="Hide Task View"; desc="Remove the taskbar button. Win + Tab still opens Task View."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="ShowTaskViewButton";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="leftTaskbar"; category="Interface"; label="Align the taskbar to the left"; desc="Place Start and pinned apps at the left edge on Windows 11."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="TaskbarAl";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="taskSearch"; category="Interface"; label="Hide taskbar search"; desc="Use Win + S to search without a permanent taskbar search box."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Search"; values=@(@{name="SearchboxTaskbarMode";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="batteryPercent"; category="Interface"; label="Show battery percentage"; desc="Display the charge level on supported Windows 11 laptops."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; values=@(@{name="IsBatteryPercentageEnabled";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="logonBlur"; category="Interface"; label="Remove sign-in blur"; desc="Show the logon background without acrylic blur for all users."; path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; values=@(@{name="DisableAcrylicBackgroundOnLogon";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="noAppArchive"; category="System"; label="Keep infrequently used apps installed"; desc="Prevent Windows from archiving unused Store apps for all users."; path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\Appx"; values=@(@{name="AllowAutomaticAppArchiving";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="storageOff"; category="System"; label="Pause Storage Sense"; desc="Stop automatic storage cleanup for this account."; path="HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy"; values=@(@{name="01";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Monitor free disk space and run cleanup manually." },
+    @{ id="restartAlert"; category="Updates"; label="Show restart reminders"; desc="Notify me when Windows Update needs a reboot."; path="HKLM:\Software\Microsoft\WindowsUpdate\UX\Settings"; values=@(@{name="RestartNotificationsAllowed2";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="metered"; category="Updates"; label="Limit updates on metered networks"; desc="Avoid automatic optional downloads on metered connections."; path="HKLM:\Software\Microsoft\WindowsUpdate\UX\Settings"; values=@(@{name="AllowAutoWindowsUpdateDownloadOverMeteredNetwork";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="otherUpdates"; category="Updates"; label="Include other Microsoft products"; desc="Check for supported Microsoft product updates alongside Windows."; path="HKLM:\Software\Microsoft\WindowsUpdate\UX\Settings"; values=@(@{name="AllowMUUpdateService";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="recallSnapshots"; category="AI Features"; label="Stop Recall snapshot saving"; desc="Apply this policy for all users on supported Windows 11 editions. Restart the affected app."; path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI"; values=@(@{name="TurnOffSavingSnapshots";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="recallEnable"; category="AI Features"; label="Block Recall enablement"; desc="Apply this policy for all users on supported Windows 11 editions. Restart the affected app."; path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI"; values=@(@{name="AllowRecallEnablement";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="notepadAI"; category="AI Features"; label="Turn off Notepad AI tools"; desc="Apply this policy for all users on supported Windows 11 editions. Restart the affected app."; path="HKLM:\Software\Policies\WindowsNotepad"; values=@(@{name="DisableAIFeatures";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="paintCreator"; category="AI Features"; label="Turn off Paint Image Creator"; desc="Apply this policy for all users on supported Windows 11 editions. Restart the affected app."; path="HKLM:\SOFTWARE\Policies\Microsoft\Paint"; values=@(@{name="DisableImageCreator";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="paintCocreator"; category="AI Features"; label="Turn off Paint Cocreator"; desc="Apply this policy for all users on supported Windows 11 editions. Restart the affected app."; path="HKLM:\SOFTWARE\Policies\Microsoft\Paint"; values=@(@{name="DisableCocreator";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="paintFill"; category="AI Features"; label="Turn off Paint generative fill"; desc="Apply this policy for all users on supported Windows 11 editions. Restart the affected app."; path="HKLM:\SOFTWARE\Policies\Microsoft\Paint"; values=@(@{name="DisableGenerativeFill";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
+    @{ id="paintErase"; category="AI Features"; label="Turn off Paint generative erase"; desc="Apply this policy for all users on supported Windows 11 editions. Restart the affected app."; path="HKLM:\SOFTWARE\Policies\Microsoft\Paint"; values=@(@{name="DisableGenerativeErase";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
     # --- Gaming ---
     @{ id="copilotPolicy"; category="AI Features"; label="Disable Windows Copilot"; desc="Turns off the Copilot assistant and its background hooks."; path="HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot"; values=@(@{name="TurnOffWindowsCopilot";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
     @{ id="bingSearch"; category="AI Features"; label="Disable Bing in Start Search"; desc="Start menu searches stay local - no web round-trip, instant results."; path="HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer"; values=@(@{name="DisableSearchBoxSuggestions";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
-    @{ id="bgApps"; category="System"; label="Disable Background Apps"; desc="Stops UWP apps running in the background eating CPU and network."; path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications"; values=@(@{name="GlobalUserDisabled";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false; advanced=$true; caution="Genuinely frees idle CPU and RAM, so this is one of the few real wins here. Do NOT enable if you rely on a Store app updating in the background, on Xbox/Game Pass apps syncing your library, or on anything that receives notifications while closed. Those stop working with no error - the app just goes quiet until you open it." ; perf=$true},
+    @{ id="bgApps"; category="System"; label="Disable Background Apps"; desc="Restrict background activity for supported Microsoft Store apps."; path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications"; values=@(@{name="GlobalUserDisabled";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$false; advanced=$true; caution="Background sync, game saves and notifications may be delayed." ; perf=$true},
     @{ id="silentApps"; category="System"; label="Block Silent Auto-Installed Apps"; desc="Stops Windows silently installing suggested apps (Candy Crush and co)."; path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; values=@(@{name="SilentInstalledAppsEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
     @{ id="getTips"; category="Interface"; label="Disable Tips and Suggestions"; desc="Turns off Get Started tips, suggestions and soft-landing pages."; path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; values=@(@{name="SoftLandingEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
     @{ id="fullscreenOpt"; category="Gaming"; label="Disable Fullscreen Optimizations"; desc="Stops Windows 10/11 from injecting its own scaling and frame-pacing shim into fullscreen games, which is a frequent source of stutter and reduced performance on older titles. The real key is HKCU\System\GameConfigStore; an earlier version wrote to HKCU\System\CurrentControlSet\Control\GameConfigStore, which does not exist and which Windows never reads, so the tweak silently did nothing."; path="HKCU:\System\GameConfigStore"; values=@(@{name="GameDVR_FSEBehaviorMode";type="DWord";on=2;off="__REMOVE__"}, @{name="GameDVR_HonorUserFSEBehaviorMode";type="DWord";on=1;off="__REMOVE__"}, @{name="GameDVR_DXGIHonorFSEWindowsCompatible";type="DWord";on=1;off="__REMOVE__"}, @{name="GameDVR_EFSEFeatureFlags";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Do NOT enable on a modern title that runs well - FSO exists to fix tearing and alt-tab on some GPUs, and forcing it off can make things worse. Turn it on per-game only, and A/B test a borderless-fullscreen benchmark before and after. Safe to leave off (this tweak's default)." ; perf=$true},
-    @{ id="gameDvrOff"; category="Gaming"; label="Disable Game DVR Background Capture"; desc="Stops Windows continuously recording gameplay in the background. Removes a rolling video encode that costs disk writes and a few percent CPU even when you are not recording."; path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR"; values=@(@{name="AppCaptureEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Do NOT enable if you use Xbox Game Bar to record clips, or if you use Steam/GeForce overlay instead - those record independently and are unaffected, so you can enable this safely if you use those instead."; advanced=$true ; perf=$true},
-    @{ id="xboxGameBar"; category="Gaming"; label="Disable Xbox Game Bar Overlay"; desc="Stops the Game Bar overlay from hooking into games. Removes an injected overlay that some titles pay a real framerate cost for and that occasionally causes input lag or crashes on Alt+Tab."; path="HKCU:\SOFTWARE\Microsoft\GameBar"; values=@(@{name="UseNexusForGameBarEnabled";type="DWord";on=0;off="__REMOVE__"}, @{name="ShowStartupPanel";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Do NOT enable if you use Win+G for performance widgets, achievements, or the Xbox Game Bar capture UI. This kills the whole bar, not just capture - use gameDvrOff above if you only want to stop recording." ; perf=$true},
+    @{ id="gameDvrOff"; category="Gaming"; label="Disable Game Bar capture"; desc="Stop Game Bar from capturing game clips. Leave this off if you use Game Bar to record."; path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR"; values=@(@{name="AppCaptureEnabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Third-party capture tools have their own controls."; advanced=$true ; perf=$true},
+    @{ id="xboxGameBar"; category="Gaming"; label="Disable the Game Bar controller shortcut and tips"; desc="Turn off the controller shortcut and the startup panel. Win + G still opens Game Bar."; path="HKCU:\SOFTWARE\Microsoft\GameBar"; values=@(@{name="UseNexusForGameBarEnabled";type="DWord";on=0;off="__REMOVE__"}, @{name="ShowStartupPanel";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false; caution="Use the separate capture controls for gameplay recording."},
     # Two DirectX preference cards share ONE registry value. It is a key=value
     # payload string, so each card edits its own pair through the merge writer and
     # leaves the other pair - and any preference this app never touches - alone.
@@ -1710,6 +1794,106 @@ function Get-RegTweakState($def) {
         }
     }
     return $true
+}
+
+# Guided changes are restricted to one binary user preference per catalog entry.
+# Save the original value before the first change, including a missing value.
+$script:ProfileStore = 'HKCU:\Software\WindowsTweaks\GuidedChanges'
+$script:ProfileGroups = [ordered]@{
+    Everyday = @('silentApps','taskbarAnim','startupAlerts','getTips','syncPromos','searchHighlights','welcomeOff','setupOff')
+    Gaming = @('noCaptureHistory','gameDvrOff','notifySound','taskbarAnim','tipAlerts','bgApps')
+    Privacy = @('adId','appTracking','searchHistory','typingInsights','sharePromos','storeSearch','cloudPersonal','cloudWork','hideRecent','hideFrequent')
+}
+
+function Get-ProfileSettings {
+    $entries = @{}
+    foreach ($def in $script:RegTweaks) {
+        if ($def.id -notin ($script:ProfileGroups.Values | ForEach-Object { $_ })) { continue }
+        $values = $def['values']
+        if ($values.Count -ne 1 -or $values[0].type -ne 'DWord' -or $values[0].on -notin @(0,1) -or
+            $values[0].path -or $def.path -notlike 'HKCU:\*') { throw 'Invalid profile definition.' }
+        $entries[$def.id] = $def
+    }
+    return $entries
+}
+
+function Get-ProfileValue($def) {
+    $key = Get-Item -LiteralPath $def.path -ErrorAction Stop
+    $name = $def['values'][0].name
+    if ($name -notin $key.GetValueNames()) { return 'missing' }
+    $value = $key.GetValue($name)
+    if ($key.GetValueKind($name) -ne 'DWord' -or $value -notin @(0,1)) { throw 'Custom value cannot be saved safely.' }
+    return "$value"
+}
+
+function Read-ProfileValue($def) {
+    if (-not (Test-Path -LiteralPath $def.path -ErrorAction Stop)) { return 'missing' }
+    return Get-ProfileValue $def
+}
+
+function Invoke-ProfileAction($method, $body) {
+    $ErrorActionPreference = 'Stop'
+    try {
+        $settings = Get-ProfileSettings
+        $saved = @{}
+        if (Test-Path -LiteralPath $script:ProfileStore) {
+            $key = Get-Item -LiteralPath $script:ProfileStore
+            foreach ($id in $key.GetValueNames()) {
+                if ($settings.ContainsKey($id)) { $saved[$id] = $key.GetValue($id) }
+            }
+        }
+        if ($method -eq 'GET') {
+            return @{ success=$true; groups=$script:ProfileGroups; saved=@($saved.Keys); dryRun=[bool]$DryRun }
+        }
+        $requestData = ConvertFrom-Json -InputObject $body
+        $undo = $requestData.action -eq 'undo'
+        $ids = @($requestData.ids)
+        if ($method -ne 'POST' -or $requestData.action -notin @('apply','undo') -or $ids.Count -lt 1 -or $ids.Count -gt $settings.Count) {
+            throw 'Choose at least one supported setting.'
+        }
+        foreach ($id in $ids) {
+            if ($id -isnot [string] -or -not $settings.ContainsKey($id) -or ($undo -and -not $saved.ContainsKey($id))) {
+                throw 'Unknown setting or missing backup. Refresh the list.'
+            }
+        }
+        if ($DryRun) {
+            Write-WTDryRunBlock -Tool 'GuidedChanges' -Arguments $ids -Origin 'registry'
+            return @{ success=$false; blocked=$true; error='Dry run. No changes were applied.' }
+        }
+        $changed = @()
+        $failed = @()
+        foreach ($id in ($ids | Select-Object -Unique)) {
+            $def = $settings[$id]
+            $value = $def['values'][0]
+            try {
+                $current = Read-ProfileValue $def
+                if ($undo) {
+                    $original = $saved[$id]
+                    if ($original -isnot [string] -or $original -notin @('missing','0','1')) { throw 'Backup is invalid.' }
+                    if ($current -eq "$($value.on)") {
+                        if ($original -eq 'missing') {
+                            Remove-ItemProperty -LiteralPath $def.path -Name $value.name
+                        } else {
+                            Set-ItemProperty -LiteralPath $def.path -Name $value.name -Type DWord -Value ([int]$original)
+                        }
+                    } elseif ($current -ne $original) {
+                        throw 'Changed outside this profile. Your newer setting was kept.'
+                    }
+                    if ((Read-ProfileValue $def) -ne $original) { throw 'Could not verify the restored value.' }
+                    Remove-ItemProperty -LiteralPath $script:ProfileStore -Name $id
+                } else {
+                    if ($current -eq "$($value.on)") { continue }
+                    if ($saved.ContainsKey($id) -and $saved[$id] -ne $current) { throw 'A previous backup already exists.' }
+                    if (-not (Test-Path -LiteralPath $script:ProfileStore)) { New-Item -Path $script:ProfileStore -Force | Out-Null }
+                    Set-ItemProperty -LiteralPath $script:ProfileStore -Name $id -Type String -Value $current
+                    Set-RegTweak -def $def -on $true
+                    if ((Read-ProfileValue $def) -ne "$($value.on)") { throw 'Windows did not accept the setting.' }
+                }
+                $changed += $id
+            } catch { $failed += "$($def.label) - $($_.Exception.Message)" }
+        }
+        return @{ success=($failed.Count -eq 0); changed=$changed; failed=$failed }
+    } catch { return @{ success=$false; error=$_.Exception.Message } }
 }
 
 function Set-RegTweak($def, $on) {
@@ -3232,10 +3416,8 @@ while ($listener.IsListening) {
 
             $jsonOutput = $null
 
-            # Any POST can move the machine, so the cached static half of the
-            # audit is stale from here on and the next /api/status re-reads it.
-            # The 2 s poll is a GET and keeps being answered from the cache.
-            if ($request.HttpMethod -eq "POST") { Reset-AuditCache }
+            # Background latency samples are read-only. Keep the static audit warm between writes.
+            if ($request.HttpMethod -eq "POST" -and $rawUrl -ne "/api/ping") { Reset-AuditCache }
 
             switch ($rawUrl) {
                 "/api/status" {
@@ -3404,6 +3586,27 @@ while ($listener.IsListening) {
                         }
                     }
                 }
+                "/api/profile" {
+                    $jsonOutput = Invoke-ProfileAction $request.HttpMethod $body
+                }
+                "/api/power-plans" {
+                    $plans = @(Get-PowerPlans)
+                    $jsonOutput = @{ success=$true; plans=$plans }
+                    if ($request.HttpMethod -eq 'POST') {
+                        $planId = ($body | ConvertFrom-Json).id
+                        $match = $plans | Where-Object { $planId -is [string] -and $_.Guid -eq $planId } | Select-Object -First 1
+                        if (-not $match) {
+                            $jsonOutput = @{ success=$false; error='Select an installed power plan.' }
+                        } else {
+                            & powercfg.exe /setactive $match.Guid 2>$null | Out-Null
+                            $plans = @(Get-PowerPlans)
+                            $active = $plans | Where-Object { $_.Active }
+                            $ok = (-not $DryRun -and $active.Guid -eq $match.Guid)
+                            $jsonOutput = @{ success=$ok; plans=$plans; blocked=[bool]$DryRun }
+                            if (-not $ok) { $jsonOutput.error = 'The power plan change was blocked or could not be verified.' }
+                        }
+                    }
+                }
                 "/api/tweak/catalog" {
                     $jsonOutput = @($script:RegTweaks | ForEach-Object {
                         @{ id = $_.id
@@ -3427,16 +3630,21 @@ while ($listener.IsListening) {
                     $jsonOutput = Get-ProcessList
                 }
                 "/api/processes/kill" {
-                    $pidToKill = $null
-                    if ($body) {
-                        $parsed = $body | ConvertFrom-Json -ErrorAction SilentlyContinue
-                        $pidToKill = $parsed.pid
-                    }
-                    if ($pidToKill) {
-                        Stop-Process -Id $pidToKill -Force -ErrorAction SilentlyContinue
-                        $jsonOutput = @{ success = $true; killed = $pidToKill }
-                    } else {
-                        $jsonOutput = @{ success = $false; error = "Invalid PID" }
+                    $jsonOutput = @{ success=$false; error='Process unavailable or protected.' }
+                    $parsed = $body | ConvertFrom-Json
+                    if ($request.HttpMethod -eq 'POST' -and $parsed.pid -is [int] -and $parsed.pid -gt 0 -and $parsed.pid -ne $PID) {
+                        $target = Get-Process -Id $parsed.pid -ErrorAction SilentlyContinue
+                        if ($target -and $target.SessionId -ne 0 -and $target.ProcessName -notin $script:ProtectedNames -and
+                            $target.StartTime -and $parsed.identity -is [string] -and $parsed.identity -eq "$($target.Id)-$($target.StartTime.Ticks)") {
+                            try {
+                                Stop-Process -InputObject $target -Force -ErrorAction Stop
+                                if ($DryRun) {
+                                    $jsonOutput = @{ success=$false; blocked=$true; error='Dry run. Process kept running.'; pid=$target.Id }
+                                } elseif ($target.WaitForExit(1500)) {
+                                    $jsonOutput = @{ success=$true; killed=$target.Id }
+                                }
+                            } catch { $jsonOutput = @{ success=$false; error='Windows refused to end this task.' } }
+                        }
                     }
                 }
                 "/api/processes/clean-ram" {

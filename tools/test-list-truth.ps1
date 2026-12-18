@@ -30,9 +30,8 @@
     "Microsoft Compatibility Appraiser" reported as NotFound on builds where
     the task was renamed to "Microsoft Compatibility Appraiser Exp".
 
-    SAFETY: the only request that would mutate anything is the read-back
-    probe, which deliberately posts the OPPOSITE of the current HAGS state.
-    It is gated on the backend's "DRY RUN ACTIVE" banner appearing in stdout
+    SAFETY: write probes request the opposite of the current HAGS and
+    windowed game optimization states. Both are gated on the backend's "DRY RUN ACTIVE" banner appearing in stdout
     first, so it cannot run against a live instance. Everything else is GET.
 
 .PARAMETER Port
@@ -96,7 +95,7 @@ $backend = $null
 $token = ''
 try {
     Write-Host "Launching dry-run backend on port $Port ..."
-    $backend = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $serverScript, '-DryRun', '-Port', "$Port", '-NoBrowser' -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
+    $backend = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $serverScript + '"'), '-DryRun', '-Port', "$Port", '-NoBrowser' -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
 
     $deadline = (Get-Date).AddSeconds(150)
     $dryRunBanner = $false
@@ -129,6 +128,15 @@ try {
         -ContentType 'application/json' -Body ([System.Text.Encoding]::UTF8.GetBytes('{"id":"hags","enabled":' + $opp + '}')) -UseBasicParsing -TimeoutSec 90
     $parsed = $resp.Content | ConvertFrom-Json
     Check "opposite HAGS write reports blocked" ($parsed.success -eq $false -and $parsed.blocked -eq $true) "response: $($resp.Content)"
+    # A non-admin token can be refused access to HKLM before ShouldProcess runs.
+    # Exercise HKCU too, and require the dry-run evidence and both read-backs.
+    $dxKey = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+    $dx = (Get-ItemProperty -LiteralPath $dxKey -Name AutoOptimizationsEnabled -ErrorAction SilentlyContinue).AutoOptimizationsEnabled
+    $body = @{id='gameOpt'; enabled=($null -ne $dx -and $dx -ne 1)} | ConvertTo-Json -Compress
+    $reply = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/tweak/set" -Method Post -Headers $hdr -ContentType 'application/json' -Body $body -TimeoutSec 90
+    Check "opposite windowed game write reports blocked" ($reply.success -eq $false -and $reply.blocked -eq $true) "response: $($reply | ConvertTo-Json -Compress)"
+    $dxAfter = (Get-ItemProperty -LiteralPath $dxKey -Name AutoOptimizationsEnabled -ErrorAction SilentlyContinue).AutoOptimizationsEnabled
+    Check "windowed game setting unchanged by the blocked write" ("$dx" -eq "$dxAfter") "was '$dx', now '$dxAfter'"
     Start-Sleep -Milliseconds 500
     $stdoutText = Read-Shared $out
     $whatIf = @([regex]::Matches($stdoutText, 'What if:')).Count

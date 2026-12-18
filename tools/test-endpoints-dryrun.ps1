@@ -367,9 +367,10 @@ Assert-True "the guard is demonstrably live in this exact process" $guardProven 
 # ── Audit cache behaviour ────────────────────────────────────────────────────
 Section "audit cache (cheap repeats, fresh after a write)"
 $cache1 = Parse-Json -Text (Invoke-Api -Path '/api/status').text
+$null = Invoke-Api -Path '/api/ping' -Body '{}'
 $cache2 = Parse-Json -Text (Invoke-Api -Path '/api/status').text
 Assert-True "the second poll is answered from the cached static half" ($cache2.cache.served -eq 'cache') "served=$($cache2.cache.served)"
-Assert-True "a cached poll does not move the cache generation" ($cache2.cache.generation -eq $cache1.cache.generation) "generation $($cache1.cache.generation) -> $($cache2.cache.generation)"
+Assert-True "a background ping preserves the audit cache generation" ($cache2.cache.generation -eq $cache1.cache.generation) "generation $($cache1.cache.generation) -> $($cache2.cache.generation)"
 # The cache is only worth having if a cached poll still equals the machine.
 # /api/tweak/catalog is a separate read path that hits the registry directly, so
 # comparing a CACHED /api/status against it proves the cached half is not stale.
@@ -423,6 +424,23 @@ if ($modifiableGroup) {
 } else { Write-Host "  SKIP  no modifiable group available to test" -ForegroundColor DarkGray }
 
 # ── End-to-end kill proof ────────────────────────────────────────────────────
+Section "guided profiles and installed power plans"
+$profile = Parse-Json -Text (Invoke-Api -Path '/api/profile').text
+Assert-True 'profiles report dry run and have a gaming group' ($profile.dryRun -and $profile.groups.Gaming.Count -gt 0)
+$beforeProfile = Get-BlockCount
+$preview = Parse-Json -Text (Invoke-Api -Path '/api/profile' -Body '{"action":"apply","ids":["adId"]}').text
+Assert-True 'guided writes are blocked before a backup or mutation' ($preview.blocked -and (Get-BlockCount) -gt $beforeProfile)
+$plans = Parse-Json -Text (Invoke-Api -Path '/api/power-plans').text
+$active = @($plans.plans | Where-Object { $_.Active })
+Assert-True 'one power plan is active' ($active.Count -eq 1)
+$invalidPlan = Parse-Json -Text (Invoke-Api -Path '/api/power-plans' -Body '{"id":"invalid"}').text
+Assert-True 'an unknown power plan is rejected' ($invalidPlan.success -eq $false -and -not $invalidPlan.blocked)
+if ($active.Count -eq 1) {
+    $beforePlan = Get-BlockCount
+    $planResult = Parse-Json -Text (Invoke-Api -Path '/api/power-plans' -Body (@{id=$active[0].Guid} | ConvertTo-Json -Compress)).text
+    Assert-True 'power plan change is intercepted by the guard' ($planResult.blocked -and (Get-BlockCount) -gt $beforePlan)
+}
+
 Section "end-to-end: a process the API is told to kill survives"
 $sacrifice = Start-Process -FilePath "$env:SystemRoot\System32\ping.exe" -ArgumentList '-n', '120', '127.0.0.1' -PassThru -WindowStyle Hidden
 Start-Sleep -Milliseconds 900
@@ -430,17 +448,19 @@ $aliveBefore = -not $sacrifice.HasExited
 Assert-True "sacrificial process started" $aliveBefore 'ping exited too early'
 if ($aliveBefore) {
     $procs = Parse-Json -Text (Invoke-Api -Path '/api/processes').text
-    $listed = @($procs) | Where-Object { "$($_.pid)" -eq "$($sacrifice.Id)" }
+    $listed = @($procs) | Where-Object { "$($_.id)" -eq "$($sacrifice.Id)" }
     if ($listed.Count -gt 0) {
         Write-Host "  (the API lists pid $($sacrifice.Id))" -ForegroundColor DarkGray
     } else {
         Write-Host "  (note: /api/processes does not list pid $($sacrifice.Id) - that endpoint filters the list; the proof below does not depend on it)" -ForegroundColor DarkGray
     }
-    $killRes = Invoke-Api -Path '/api/processes/kill' -Body (@{ pid = $sacrifice.Id } | ConvertTo-Json -Compress)
+    $stale = Parse-Json -Text (Invoke-Api -Path '/api/processes/kill' -Body (@{ pid = $sacrifice.Id; identity = "stale" } | ConvertTo-Json -Compress)).text
+    Assert-True "stale process identity is rejected" ($stale.success -eq $false -and -not $stale.blocked)
+    $killRes = Invoke-Api -Path '/api/processes/kill' -Body (@{ pid = $sacrifice.Id; identity = $listed.identity } | ConvertTo-Json -Compress)
     $killJson = Parse-Json -Text $killRes.text
     # Acking the pid matters: a handler that replied "Invalid PID" would leave the
     # survival assertion below passing for the wrong reason.
-    Assert-True "kill request reaches the kill path (200 + pid acked)" ($killRes.status -eq 200 -and "$($killJson.killed)" -eq "$($sacrifice.Id)") "status=$($killRes.status) body=$($killRes.text)"
+    Assert-True "kill request reaches the kill path (200 + pid acked)" ($killRes.status -eq 200 -and ($killJson.blocked -eq $true) -and "$($killJson.pid)" -eq "$($sacrifice.Id)") "status=$($killRes.status) body=$($killRes.text)"
     Start-Sleep -Milliseconds 600
     $stillAlive = -not $sacrifice.HasExited
     Assert-True "the process is STILL RUNNING after the kill request" $stillAlive 'process died - Stop-Process was NOT blocked'

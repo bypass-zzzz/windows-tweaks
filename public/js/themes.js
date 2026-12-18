@@ -26,10 +26,11 @@
     /* The theme a fresh install (or a stale saved id) lands on. Resolved via
        byId(), so if platinum is ever pruned the default degrades to the first
        entry instead of breaking. */
-    var DEFAULT_ID = "platinum";
+    var DEFAULT_ID = "aurora";
 
     /* Authored pairs, in the order they were supplied. */
     var THEMES = [
+        { id: "aurora", name: "Aurora", primary: "#5ce6c0", accent: "#10151c" },
         { id: "obsidian", name: "Obsidian",   primary: "#ff2d55", accent: "#0d0507" },
         { id: "oxblood",  name: "Oxblood",    primary: "#8b0000", accent: "#080808" },
         { id: "midnight", name: "Midnight",   primary: "#080808", accent: "#191970" },

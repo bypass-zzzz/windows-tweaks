@@ -1,12 +1,10 @@
 # Windows Tweaks
 
-**Windows Optimizations for Gaming - an ultra-low latency, zero-bloat tuning suite for Windows.**
+**Find what’s busy, change the settings you choose, and compare the results.**
 
-Windows Tweaks is a desktop app that applies real, measurable performance and de-bloat changes to the machine it runs on: CPU timer behavior and scheduling, the GPU driver path, the TCP/IP stack and NIC, background services, scheduled telemetry tasks, startup programs, and a data-driven catalog of 90-plus registry tweaks spanning performance, network, privacy, interface, AI features and updates.
+Windows Tweaks is a Windows 10 and 11 desktop app with live resource graphs, guided profiles and 155 searchable settings. Start with a baseline, review one profile, then run the same workload again. A quieter desktop, fewer background processes and higher frame rates are different goals. Results depend on the apps, hardware and Windows build.
 
-It is deliberately **not** a "one-click optimizer". Every switch is driven by what the machine actually reports: the app reads live state first, writes only when asked, and then reads the value back to prove the write landed. Any tweak that trades something away - battery life, security, stability - says so on its face, and says who should not enable it.
-
-Current release: **v3.1.11 (KERNEL EDITION)**, published to GitHub Releases with in-app auto-update (`electron-updater` + `latest.yml`).
+[Download v3.2.0](https://github.com/bypass-zzzz/windows-tweaks/releases/tag/v3.2.0) · [Latest installer and portable build](https://github.com/bypass-zzzz/windows-tweaks/releases/latest)
 
 **Stuck on an old version?** Builds before v3.1.5 checked a private update feed that has since been retired, so they can never see or fetch newer releases on their own. If no update has arrived in a while, install the [latest release](https://github.com/bypass-zzzz/windows-tweaks/releases/latest) once - that re-points the app at the public feed, and every update after that arrives automatically.
 
@@ -24,16 +22,13 @@ Current release: **v3.1.11 (KERNEL EDITION)**, published to GitHub Releases with
 
 ## What the app does, tab by tab
 
-### 1. Overview and Telemetry
+### 1. Overview
 
-The dashboard. A hardware strip (CPU, GPU, NIC, OS) plus live metric tiles:
-
-- **Network Ping** - rolling latency to 1.1.1.1 with a jitter readout.
-- **CPU Activity** - load percentage, live clock, and an "Invariant TSC" badge wired to the machine's actual `useplatformtick` state.
-- **Physical Memory** - usage and installed total, RAM speed, a "Kernel In RAM" badge bound to the real `DisablePagingExecutive` value, and a **Purge RAM** button (trims working sets / purges the standby list).
-- **Active Processes** - count, with Telemetry and Debloated badges computed from live state, not markup.
-- **Real-Time Latency Stream** - a rolling canvas graph with min / avg / max / jitter and a manual ping trigger.
-- **Optimization Engine Status** - a live checklist of the core optimizations and whether each is actually applied.
+- **Live charts** show CPU usage, memory, process count and latency to Cloudflare. Hardware details and installed power plans are on the same page. High-performance plans can increase heat and battery use.
+- **Everyday**, **Gaming** and **Privacy** cover 23 user preferences. Preview each change, uncheck anything you want to keep and apply the selection. The profiles leave system security, boot settings and services alone.
+- **Undo changes** restores selected profile values, including settings that were previously absent. The app keeps the first backup across launches under `HKCU\Software\WindowsTweaks\GuidedChanges`. If another app changed a value, review the warning in the activity log. Manual tweaks and power plans are outside profile undo.
+- **Compare performance** averages ten readings per run. Record a baseline, make one change and repeat with the same apps and workload. Results last for the current session. CPU differences use percentage points. Missing latency measurements are excluded. These readings cannot establish an FPS gain.
+- **Ctrl+K** searches the settings catalog and jumps to a control. General tweaks also has category and state filters.
 
 ### 2. Network and Ping Lab
 
@@ -51,7 +46,7 @@ The dashboard. A hardware strip (CPU, GPU, NIC, OS) plus live metric tiles:
 
 ### 4. Processes and Debloater
 
-- **Live process manager** - top memory and CPU consumers, background-bloatware detection (OneDrive, Edge updaters, update helpers), and a kill action per process.
+- **Live process manager** shows recent CPU usage and working-set memory. Search by name or PID and sort by usage. CPU percentages appear after a second reading. Ending a process requires a matching start time and PID. Protected processes and session-zero services are excluded.
 - **Standby RAM purge.**
 - **Scheduled telemetry tasks** - the Windows tasks that phone home on a schedule (compatibility telemetry, CEIP uploads), each individually switchable plus "Disable All". The app tracks the real task names Windows uses across builds and falls back to the legacy name where needed.
 
@@ -70,16 +65,17 @@ Every service on the machine (270-plus on a typical install), grouped into a spe
 
 ### 7. Performance Tweaks Catalog
 
-The data-driven heart of the app: ON/OFF tweaks where **ON = optimized** and OFF = what Windows ships. Only entries with a real, measurable mechanism are listed, and two honesty labels are used throughout:
-
-- `PERF` - the tweak trades something (security, battery or stability) for measurable speed. The note says exactly what it trades and who should not enable it.
-- `unverified` - the intent is sound but the exact registry value has not been confirmed on this Windows build; enable at your own judgement.
+Review warnings before changing advanced settings. Some affect security, battery life or stability. A successful read-back confirms the configured value. Support and performance effects depend on the Windows edition, hardware, drivers and policy.
 
 Entries that need a reboot are marked. The catalog includes dropdown-style tweaks (currently 7) such as the SysMain mode and the MMCSS scheduling categories, which read a single named value and render "Windows default" honestly when the value has never been written - because 0 is often a real, deliberate choice and must not collapse into "unset".
 
 ### 8. General Tweaks
 
-Everything that is not a measured performance tweak or a network setting, organized by intent:
+Filter by category or current state.
+
+- **Browser** covers Edge startup boost, background mode, sleeping tabs and sidebar features.
+- **Explorer** covers Home, previews, navigation and compact layout.
+- **Notifications** covers sounds, lock-screen alerts, startup warnings and setup prompts.
 
 - **Privacy** - telemetry off, advertising ID, tailored experiences, activity history, location sensors, feedback prompts, typing personalization, recent-document tracking.
 - **AI features** - Recall / AI data analysis, Copilot (user and machine-policy routes), Cortana, Edge AI features, Copilot in Microsoft 365, Teams chat AI, Click to Do, Studio Effects, and web results in Start search.
@@ -91,27 +87,28 @@ Everything that is not a measured performance tweak or a network setting, organi
 
 A live console of engine activity - applies, verifications and reverts as they happen - plus a Clear Log button. This is an activity feed for transparency, not a command shell.
 
-**Header actions:** Safety Restore Point (creates a Windows System Restore point before changes), Restore Defaults (reverts the app's settings to Windows factory state), Check for Updates, and the theme picker.
+**Header actions** include search, restore point creation, reset defaults, update checks and theme selection.
 
 ## The tweak engine
 
-As of v3.1.9 the registry catalog holds **92 entries**, defined as data rather than code: id, category, human label, description, registry path, ON value, OFF value, and optional modifiers. The UI renders the entire catalog from `/api/tweak/catalog`, and the same definition drives both the write path and the read-back, so the dashboard, the switch on screen and the machine cannot drift apart.
-
-Categories, with entry counts:
+The **155 entries** in v3.2.0 share a definition for display, write and read-back. The 61 additions draw on settings in [Chris Titus Tech’s WinUtil](https://github.com/ChrisTitusTech/winutil/blob/acfebe02169612602b6a8c4713e52d2bf108596a/config/tweaks.json) and [Winhance](https://github.com/memstechtips/Winhance/tree/05c24aeecb9cd225ad359558399e5e14d023a8a6/src/Winhance.Core/Features/Optimize/Catalogs). Windows Tweaks implements these controls locally. It does not run external tweak scripts.
 
 | Category | Entries |
-|---|---|
-| Interface | 23 |
-| System | 19 |
-| AI Features | 13 |
-| Privacy | 12 |
+|---|---:|
+| Interface | 29 |
+| Privacy | 23 |
+| System | 21 |
+| AI Features | 20 |
+| Gaming | 15 |
+| Explorer | 13 |
+| Updates | 10 |
 | Network | 9 |
-| Gaming | 9 |
-| Updates | 7 |
+| Notifications | 8 |
+| Browser | 7 |
 
 Semantics that matter:
 
-- `ON = optimized` is consistent across every tab; OFF restores what Windows ships.
+- ON requests the behavior named on the card. OFF uses the catalog’s defined reset value. Only guided profile undo restores a saved personal preference.
 - An OFF value of `__REMOVE__` means Windows ships the value **absent**, so turning the tweak off deletes it rather than writing a zero.
 - Some values are machine-dependent (for example thresholds Windows itself derives from installed RAM); those are resolved live instead of being hard-coded.
 - Enum tweaks read a single named value; "never written" is rendered as "Windows default" and stays distinct from 0.
@@ -125,13 +122,13 @@ The app edits the registry, BCD store, services, scheduled tasks, power schemes 
 - **Dry-run mode (`server.ps1 -DryRun`).** Every mutation is blocked while all reads still execute, so the whole app can be exercised end-to-end without touching the machine; blocked calls are written to `dry-run-blocked.log`.
   - Cmdlets are intercepted with `$WhatIfPreference` (covering ~118 mutating call sites such as `Set-ItemProperty`, `New-Item`, `Remove-Item`). The few cmdlets that do not declare `WhatIf` support (ScheduledTask/MMAgent set/disable/enable) are explicitly shadowed, and `tools/test-dryrun-guard.ps1` re-derives that list from the source and fails if a new unshadowed mutator is ever added.
   - External tools (`netsh`, `powercfg`, `bcdedit`, `sc.exe`, `reg.exe` - 85+ call sites) ignore `$WhatIfPreference` because they are separate processes, so they are shadowed by PowerShell functions of the same name. The guard is **default-deny**: only known-safe read verbs pass through. That is not style - an earlier verb-based classifier waved through real mutations such as `bcdedit /deletevalue useplatformclock` and `powercfg /hibernate off`.
-- **Restore point, then Restore Defaults.** Snapshot before, revert after.
+- **Restore point** requests a Windows restore point. **Reset defaults** applies the app’s defaults and can overwrite custom settings. Use **Undo changes** for a guided profile.
 - **Guardrails by construction.** The Core service group is read-only; the IPv4 binding is never touched; bulk service disable only ever touches individually vetted services; and each setting has a single writer (the Services tab is the only home for service switches, `SystemResponsiveness` has one owner) so two controls can never fight over one value.
 - **Trade-offs are disclosed, not buried.** CPU side-channel mitigations, VBS/HVCI, the Hybrid Low Latency plan, disabling the print spooler - each one states its cost and who should skip it.
 
 ## Under the hood
 
-Desktop app = Electron shell + a local PowerShell engine. Everything runs on the machine; nothing is sent anywhere.
+The Electron interface and the PowerShell engine handle settings locally. Network diagnostics contact external hosts and update checks contact GitHub.
 
 ```
 +--------------------------------------------------------------+
@@ -160,7 +157,7 @@ Desktop app = Electron shell + a local PowerShell engine. Everything runs on the
 +--------------------------------------------------------------+
 ```
 
-- **The backend is a native PowerShell micro-server** built on `System.Net.HttpListener` - no Node server, no Python. It serves the static UI, exposes 26 JSON endpoints, and owns every system write.
+- **The backend** uses PowerShell and `System.Net.HttpListener`. It serves the UI, exposes 28 JSON endpoints and owns system writes. Background pings reuse the hardware and registry cache.
 - **Auth is a per-process token.** Each launch generates a cryptographically random token (CSPRNG - not `Get-Random`), prints it on a marker line that the shell lifts off stdout, and requires it on every API request. It cannot be replayed across restarts, and an origin allow-list stops random web pages from poking the local API (this closed a real CORS hole in v3.1.7, where any visited web page could have posted registry writes to the local backend).
 - **Startup warm-up.** The first system audit (~2.2 s) and network audit (~1.0 s) are paid while the splash is on screen, before the listener accepts traffic, so the first real request is fast and cannot time out.
 - **Elevation without duplicate prompts.** The installer ships a `requireAdministrator` manifest; portable and dev runs re-prompt via UAC, and the process holds the single-instance lock until the elevated copy is on its way so a burst of launches cannot each spawn its own UAC prompt.
@@ -169,10 +166,11 @@ Desktop app = Electron shell + a local PowerShell engine. Everything runs on the
 - **Dev hot reload.** Edits under `public/` hot-reload while the app is running in dev.
 - **Browser fallback.** `start.bat` prefers the installed app, then `dist\win-unpacked`, then the portable exe. With none present it runs the backend directly and opens the UI in the browser (Brave app-mode when available), self-elevating first.
 
-### API surface (26 endpoints)
+### API surface (28 endpoints)
 
 | Area | Endpoints |
 |---|---|
+| Profiles and plans | `/api/profile`, `/api/power-plans` |
 | Dashboards | `/api/status`, `/api/network`, `/api/processes` |
 | Network lab | `/api/ping`, `/api/dns-benchmark`, `/api/apply-dns`, `/api/mtu-test`, `/api/apply-mtu`, `/api/network/bindings` |
 | Toggles | `/api/tweak/set`, `/api/tweak/catalog`, `/api/tweak/network`, `/api/tweak/system`, `/api/tweak/all` |
@@ -187,9 +185,10 @@ The repo carries the harnesses that were used to prove the app's behavior, so fu
 
 | Tool | What it proves |
 |---|---|
-| `tools/test-endpoints-dryrun.ps1` | Boots a dry-run backend and exercises the endpoint surface (65 checks); safe on any machine because every write is blocked. |
-| `tools/test-list-truth.ps1` | Audits `/api/services`, `/api/tasks` and `/api/startup` against machine truth read independently of the app (89 checks); refuses to POST unless the dry-run banner is seen. |
-| `tools/test-dryrun-guard.ps1` | Re-derives the list of mutating cmdlets that lack `WhatIf` support from the source and fails if a new one is added without a matching shadow (51 checks). |
+| `tools/test-profiles.ps1` | Tests profile backups, retry and undo plus 148 catalog toggles in temporary HKCU keys. |
+| `tools/test-endpoints-dryrun.ps1` | Exercises the endpoint surface in dry-run mode, including 71 checks on this build. |
+| `tools/test-list-truth.ps1` | Compares services, scheduled tasks and startup entries with independent readings after verifying dry-run mode. |
+| `tools/test-dryrun-guard.ps1` | Checks that mutating cmdlets without WhatIf support have a matching guard. |
 | `tools/test-main-resilience.js` | Node harness that loads the real `main.js` with Electron stubbed and a fake clock, then checks backend crash recovery, update retries and restart-to-install behavior. No window, port, or registry access. |
 | `tools/mutation-inventory.ps1` | Inventories every mutation call site in `server.ps1` (cmdlets and external tools) to keep the dry-run guard complete. |
 | `tools/release.ps1` | The gated release runbook: branch and clean-tree check, `GH_TOKEN` validation, push main, create and push the version tag, then `npm run release`. |
@@ -210,7 +209,7 @@ The installer, portable exe and unpacked build all carry the app icon and versio
 
 ## Theming
 
-Twelve palettes - Obsidian, Oxblood, Midnight, Amethyst, Copper, Forest, Prussian, Azure, Molten, Gold, Platinum and Slate - selected from a frosted radial wheel that opens over a blurred backdrop. The wheel is a proper dialog: arrow keys cycle, Enter applies, Escape closes. Platinum (white on black) is the default for fresh installs, and the choice is stored per user and applied before first paint, so there is never a flash of default chrome.
+Aurora is the default for new installs. The app remembers your previous selection. Pick from 13 themes using the theme wheel, with arrow keys to cycle, Enter to apply and Escape to close.
 
 ## Notable design decisions
 
@@ -219,7 +218,7 @@ Twelve palettes - Obsidian, Oxblood, Midnight, Amethyst, Copper, Forest, Prussia
 - **The Hybrid Low Latency power plan keeps the CPU out of idle and boost ramp-down states by design** - excellent for frame pacing, at the cost of idle heat and fan noise. Laptops with poor cooling are told to skip it.
 - **Honest defaults.** Where Windows already enables something (Game Mode, windowed flip model, RSS), the switch says exactly that instead of pretending to add magic; OFF explicitly disables it.
 - **One writer per setting.** `SystemResponsiveness` has a single owner; service switches live only on the Services tab; static tweak definitions feed both the write path and the read-back.
-- **The catalog only lists tweaks with a measurable mechanism.** Anything with a plausible but unconfirmed value is marked `unverified` rather than removed or overclaimed.
+- **Separate preferences from performance.** Privacy controls and interface changes can improve how Windows feels without changing benchmark scores.
 
 ## Requirements
 

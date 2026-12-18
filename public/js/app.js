@@ -105,19 +105,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Initial Data Fetch
     fetchSystemStatus();
     fetchNetworkStatus();
-    fetchServices();
-    fetchProcesses();
     startPingStream();
-
-    // The tweak catalog was never fetched here. renderCatalog() reads
-    // cachedCatalogList, which stayed an empty array until something else
-    // happened to call fetchCatalog() - so on a cold start BOTH catalog tabs
-    // rendered from the rows hardcoded in index.html instead of the server's
-    // 88 entries. Must come after initApiBase() so API_BASE is resolved.
     fetchCatalog();
+    refreshProfiles();
+    loadPlans();
 
     // Periodic Polling (fast + smooth)
-    statusInterval = setInterval(fetchSystemStatus, 2000);
+    statusInterval = setInterval(() => {
+        if (!document.hidden) fetchSystemStatus();
+    }, 2000);
 });
 
 // -----------------------------------------------------------------------------
@@ -432,13 +428,7 @@ function hideBootOverlay() {
     }
 }
 function initBootOverlay() {
-    const lines = [
-        "Warming up the engine…",
-        "Polishing every pixel…",
-        "Tuning TCP for zero-lag packets…",
-        "Locking the kernel in RAM…",
-        "Calibrating the ping stream…"
-    ];
+    const lines = ["Connecting to Windows…", "Reading hardware details…", "Loading settings…"];
     let i = 0;
     const el = document.getElementById("bootStatus");
     const rot = setInterval(() => {
@@ -464,32 +454,33 @@ function initTabs() {
             const pane = document.getElementById(targetId);
             if (pane) pane.classList.add("active");
 
-                if (targetId === "tab-advanced") {
-                    catalogFilter = "performance";
-                    catalogHostId = "advGroups";
-                    renderCatalog();
-                }
-                if (targetId === "tab-routing") {
-                    catalogFilter = "all";
-                    catalogHostId = "gamingGroups";
-                    renderCatalog();
-                }
-                if (targetId === "tab-network") {
-                    catalogFilter = "cat:Network";
-                    catalogHostId = "networkGroups";
-                    renderCatalog();
-                    loadBindings();
-                }
-                if (targetId === "tab-processes") {
+            document.querySelector('.main-container').scrollTop = 0;
+            tabs.forEach(entry => entry.setAttribute('aria-current', entry === tab ? 'page' : 'false'));
+            if (targetId === 'tab-overview') {
+                resizeCanvas();
+                loadPlans();
+                refreshProfiles();
+                fetchSystemStatus();
+            }
+            if (targetId === 'tab-services') fetchServices();
+            if (targetId === 'tab-startup') fetchStartupApps();
+            if (targetId === 'tab-processes') {
                 fetchProcesses();
-                fetchServices();
                 fetchTasks();
             }
-            if (targetId === "tab-startup") {
-                fetchStartupApps();
+            if (targetId === 'tab-network') {
+                loadBindings();
+                fetchNetworkStatus();
             }
-            if (targetId === "tab-advanced" || targetId === "tab-routing" || targetId === "tab-network") {
-                fetchCatalog();
+            const catalogs = {
+                'tab-advanced': ['performance', 'advGroups'],
+                'tab-routing': ['all', 'gamingGroups'],
+                'tab-network': ['cat:Network', 'networkGroups']
+            };
+            if (catalogs[targetId]) {
+                [catalogFilter, catalogHostId] = catalogs[targetId];
+                renderCatalog();
+                if (!cachedCatalogList.length) fetchCatalog();
             }
         });
     });
@@ -638,11 +629,15 @@ function appendLog(text, type = "info") {
 // -----------------------------------------------------------------------------
 // SYSTEM STATUS AUDIT
 // -----------------------------------------------------------------------------
+let statusPending = false;
 async function fetchSystemStatus() {
+    if (statusPending) return;
+    statusPending = true;
     try {
         const res = await fetch(`${API_BASE}/api/status`);
-        if (!res.ok) return;
+        if (!res.ok) throw new Error("Status unavailable");
         const data = await res.json();
+        recordMetrics(data);
         hideBootOverlay();
 
         // Hardware Specs Header. A failed query renders "Unavailable" instead of leaving
@@ -669,20 +664,17 @@ async function fetchSystemStatus() {
 
         const cpuLoad = numOrNull(data.cpuLoad);
         document.getElementById("valCpu").textContent = cpuLoad === null ? "\u2014" : cpuLoad;
-        document.getElementById("barCpu").style.width = cpuLoad === null ? "0%" : `${Math.min(100, Math.max(0, cpuLoad))}%`;
 
         if (data.ram) {
             const ram = data.ram;
             const ramUsed = numOrNull(ram.used);
             const ramTotal = numOrNull(ram.total);
-            const ramPercent = numOrNull(ram.percent);
             const ramSpeed = numOrNull(ram.speed);
             const ramSticks = numOrNull(ram.sticks);
             document.getElementById("valRam").textContent = ramUsed === null ? "\u2014" : ramUsed;
             document.getElementById("valRamTotal").textContent = ramTotal === null ? "/ \u2014 GB" : `/ ${ramTotal} GB`;
-            document.getElementById("barRam").style.width = ramPercent === null ? "0%" : `${Math.min(100, Math.max(0, ramPercent))}%`;
             document.getElementById("valRamSpeed").textContent =
-                (ramSpeed === null ? "\u2014 MT/s" : `${ramSpeed} MT/s`) + (ramSticks ? ` (${ramSticks} Sticks)` : "");
+                (ramSpeed === null ? "\u2014 MT/s" : `${ramSpeed} MT/s`) + (ramSticks ? ` (${ramSticks} modules)` : "");
         }
 
         const procCount = numOrNull(data.processCount);
@@ -693,6 +685,11 @@ async function fetchSystemStatus() {
         // Quick Audit Checklist + live switch state (skip re-render if unchanged)
         if (data.tweaks) {
             lastTweaks = data.tweaks;
+            for (const item of cachedCatalogList) {
+                if (typeof data.tweaks[item.id] === "boolean") {
+                    item.active = lastCatalog[item.id] = data.tweaks[item.id];
+                }
+            }
             const auditJson = JSON.stringify(data.tweaks);
             if (auditJson !== lastAuditJson) {
                 lastAuditJson = auditJson;
@@ -701,49 +698,16 @@ async function fetchSystemStatus() {
             syncSwitches();
             updateBadge("badgeHagsOverall", data.tweaks.hags, "HAGS Active", "HAGS Off");
 
-            // The next four were static text in index.html that no code ever touched, so
-            // the dashboard asserted "All Threads Uncapped", "Kernel In RAM", "Invariant
-            // TSC" and "Debloated" no matter what the machine was actually set to.
-            updateBadge("badgeKernelRam", data.tweaks.kernelRamLock, "Kernel In RAM", "Kernel Paged");
-            updateBadge("badgeTimer", data.tweaks.platformTick, "Invariant TSC", "Default Timer");
-            const cpuFreqEl = document.getElementById("valCpuFreq");
-            if (cpuFreqEl) {
-                cpuFreqEl.textContent = data.tweaks.cpuBoost === true
-                    ? "All Threads Uncapped"
-                    : (data.tweaks.cpuBoost === false ? "Windows-Managed Boost" : "\u2014");
-            }
-
-            // Debloat state: computed by the backend from the services the app's own
-            // debloat action writes to, so it describes the machine, not the intent.
-            const telemetryEl = document.getElementById("lblTelemetry");
-            if (telemetryEl) {
-                telemetryEl.textContent = data.tweaks.telemetryDisabled === true
-                    ? "Telemetry Disabled"
-                    : (data.tweaks.telemetryDisabled === false
-                        ? `Telemetry Active (${data.tweaks.telemetryRemaining} on)`
-                        : "Telemetry \u2014");
-            }
-            const debloatEl = document.getElementById("badgeDebloated");
-            if (debloatEl) {
-                const rem = data.tweaks.debloatRemaining;
-                const total = data.tweaks.debloatTotal;
-                if (data.tweaks.debloated === true) {
-                    debloatEl.className = "badge badge-active";
-                    debloatEl.textContent = "Debloated";
-                } else if (typeof rem === "number" && typeof total === "number") {
-                    debloatEl.className = "badge badge-neutral";
-                    debloatEl.textContent = `Debloated ${total - rem}/${total}`;
-                } else {
-                    debloatEl.className = "badge badge-neutral";
-                    debloatEl.textContent = "\u2014";
-                }
-            }
             const nvRow = document.getElementById("tweakRowNvidia");
             if (nvRow) nvRow.style.display = data.tweaks.nvidiaAvailable ? "" : "none";
         }
 
     } catch (e) {
+        byId("engineState").textContent = "Disconnected";
+        byId("engineState").classList.remove("online");
         console.error("fetchSystemStatus error", e);
+    } finally {
+        statusPending = false;
     }
 }
 
@@ -753,13 +717,10 @@ function renderQuickAudit(tweaks) {
     if (!container) return;
 
     const items = [
-        { id: "hags", label: "Hardware Accelerated GPU Scheduling (HAGS)", active: tweaks.hags, desc: "Direct GPU VRAM Management" },
-        { id: "platformTick", label: "High-Precision Invariant TSC Timer", active: tweaks.platformTick, desc: "useplatformtick = Yes (0.5ms precision)" },
-        { id: "dynamicTick", label: "Disable Dynamic Ticks (Zero Clock Drift)", active: tweaks.dynamicTickDisabled, desc: "bcdedit /set disabledynamictick yes" },
-        { id: "kernelRamLock", label: "Windows Kernel Locked in Physical RAM", active: tweaks.kernelRamLock, desc: "DisablePagingExecutive = 1" },
-        { id: "netThrottle", label: "Windows Network Throttling Removed", active: tweaks.networkThrottlingDisabled, desc: "NetworkThrottlingIndex = 0xFFFFFFFF" },
-        { id: "gameDvr", label: "Xbox GameDVR & Background Recording", active: tweaks.gameDvrDisabled, desc: "Freed background GPU encoding" },
-        { id: "deliveryOpt", label: "Delivery Optimization P2P Blocked", active: tweaks.deliveryOptimizationDisabled, desc: "Zero random ping spikes" }
+        { id: 'gameMode', label: 'Game Mode', active: tweaks.gameMode, desc: 'Let Windows prioritize a running game.' },
+        { id: 'transparency', label: 'Reduce transparency', active: tweaks.transparencyOff, desc: 'Use opaque backgrounds in the Windows shell.' },
+        { id: 'mousePrecision', label: 'Disable mouse acceleration', active: tweaks.precisionOff, desc: 'Use a consistent pointer response.' },
+        { id: 'menuDelay', label: 'Open menus instantly', active: tweaks.menuFast, desc: 'Remove the delay before submenus appear.' }
     ];
 
     container.innerHTML = items.map(item => `
@@ -771,7 +732,7 @@ function renderQuickAudit(tweaks) {
                 <div class="tweak-desc" style="font-size:0.7rem;">${item.desc}</div>
             </div>
             <label class="switch" title="ON = optimized, OFF = Windows default">
-                <input type="checkbox" data-tweak="${item.id}" ${item.active ? 'checked' : ''}>
+                <input type="checkbox" aria-label="${item.label}" data-tweak="${item.id}" ${item.active ? 'checked' : ''}>
                 <span class="slider"></span>
             </label>
         </div>
@@ -927,8 +888,7 @@ async function setEnumTweak(id, value) {
 }
 function syncSwitches() {
     document.querySelectorAll('input[data-tweak]').forEach(el => {
-        // Skip quick-audit rows — renderQuickAudit sets those directly
-        if (el.closest('#quickAuditList')) return;
+
         el.checked = tweakState(el.getAttribute('data-tweak'));
     });
 }
@@ -973,6 +933,11 @@ function tweakName(id) {
 
 async function setTweak(id, enabled) {
     const name = tweakName(id);
+    const entry = cachedCatalogList.find(t => t.id === id);
+    if (enabled && entry?.advanced && entry.caution && !confirm(name + "\n\n" + entry.caution + "\n\nApply this change?")) {
+        syncSwitches();
+        return;
+    }
     showToast(enabled ? `Applying: ${name}` : `Restoring default: ${name}`, "info");
     appendLog(`[TWEAK] ${name} \u2192 ${enabled ? 'APPLYING' : 'RESTORING WINDOWS DEFAULT'}...`);
     // Optimistic update so the switch doesn't flicker back
@@ -1011,6 +976,8 @@ async function setTweak(id, enabled) {
         if (data.success) {
             appendLog(`[OK] ${name} ${enabled ? 'applied' : 'restored to Windows default'}.${data.reboot ? ' Reboot recommended.' : ''}`, "ok");
             showToast(enabled ? `Applied: ${name}${data.reboot ? ' (reboot)' : ''}` : `Restored: ${name}`, "success");
+            if (id === "powerPlan") loadPlans();
+            if (byId("stateFilter").value && catalogHostId === "gamingGroups") renderCatalog();
             if (id === 'hags' && lastTweaks) updateBadge('badgeHagsOverall', enabled, 'HAGS Active', 'HAGS Off');
         } else {
             appendLog(`[ERR] ${data.error || 'tweak failed'}`, "err");
@@ -1112,7 +1079,8 @@ function isCloudDependent(t) {
 }
 
 function renderCatalog() {
-    const q = ((document.getElementById("advSearch") || {}).value || "").trim().toLowerCase();
+    const search = { advGroups: "advSearch", networkGroups: "networkSearch", gamingGroups: "catalogSearch" };
+    const q = byId(search[catalogHostId]).value.trim().toLowerCase();
     const countId = catalogHostId === "gamingGroups" ? "gamingCount"
                   : catalogHostId === "networkGroups" ? "networkTweakCount"
                   : "advCount";
@@ -1145,7 +1113,18 @@ function renderCatalog() {
         return;
     }
 
-    const order = ["Gaming", "Network", "Privacy", "Interface", "System", "Updates", "AI Features"];
+    const order = ["Gaming", "Network", "Browser", "Privacy", "Notifications", "Explorer", "Interface", "System", "Updates", "AI Features"];
+    if (catalogHostId === "gamingGroups") {
+        const category = byId("categoryFilter").value;
+        const state = byId("stateFilter").value;
+        list = list.filter(item => {
+            if (category && item.category !== category) return false;
+            if (state === 'active') return item.active;
+            if (state === 'inactive') return !item.active;
+            if (state === 'reboot') return item.reboot;
+            return true;
+        });
+    }
     const groups = {};
     const uncategorised = [];
     let totalMatching = 0;
@@ -1197,8 +1176,8 @@ function renderCatalog() {
     if (renderOrder.length === 0 && uncategorised.length === 0) {
         host.innerHTML = `
             <div style="text-align:center; padding:36px 16px; color:var(--text-muted);">
-                <div style="font-size:0.92rem; font-weight:600; margin-bottom:6px; color:var(--text-secondary);">No tweaks matching "${escapeHtml(q)}"</div>
-                <div style="font-size:0.78rem;">Try searching for a different keyword like "dns", "game", "telemetry", or "mouse".</div>
+                <div style="font-size:0.92rem; font-weight:600; margin-bottom:6px; color:var(--text-secondary);">No settings match your filters</div>
+                <div style="font-size:0.78rem;">Clear a filter or try another search.</div>
             </div>`;
     } else {
         // Counted once per category rather than three times inline in the template.
@@ -1217,7 +1196,7 @@ function renderCatalog() {
                             ${t.caution ? `<div class="tweak-caution"><span class="tweak-caution-tag">${t.advanced ? 'Before you enable' : 'Note'}</span> ${escapeHtml(t.caution)}</div>` : ''}
                         </div>
                         ${t.type === "enum" ? enumControlHtml(t) : `<label class="switch" title="ON = optimized, OFF = Windows default">
-                            <input type="checkbox" data-tweak="${escapeHtml(t.id)}" ${t.active ? 'checked' : ''}>
+                            <input type="checkbox" aria-label="${escapeHtml(t.label)}" data-tweak="${escapeHtml(t.id)}" ${t.active ? 'checked' : ''}>
                             <span class="slider"></span>
                         </label>`}
                     </div>`).join("")}
@@ -1236,7 +1215,7 @@ function renderCatalog() {
                             <div class="tweak-desc">${escapeHtml(t.desc || "")}</div>
                         </div>
                         ${t.type === "enum" ? enumControlHtml(t) : `<label class="switch" title="ON = optimized, OFF = Windows default">
-                            <input type="checkbox" data-tweak="${escapeHtml(t.id)}" ${t.active ? 'checked' : ''}>
+                            <input type="checkbox" aria-label="${escapeHtml(t.label)}" data-tweak="${escapeHtml(t.id)}" ${t.active ? 'checked' : ''}>
                             <span class="slider"></span>
                         </label>`}
                     </div>`).join("")}
@@ -1253,6 +1232,13 @@ async function fetchCatalog() {
         const res = await fetch(`${API_BASE}/api/tweak/catalog`);
         if (!res.ok) return;
         cachedCatalogList = await res.json();
+        const filter = byId('categoryFilter');
+        const previousCategory = filter.value;
+        const categories = cachedCatalogList.filter(t => !t.perf && t.category !== 'Network').map(t => t.category);
+        filter.replaceChildren(new Option('All categories', ''), ...Array.from(new Set(categories)).sort().map(name => new Option(name, name)));
+        filter.value = previousCategory;
+        for (const item of cachedCatalogList) lastCatalog[item.id] = item.active;
+        if (byId('findDialog').open) showSearchResults();
         renderCatalog();
     } catch (e) {
         console.error("fetchCatalog error", e);
@@ -1361,7 +1347,7 @@ function initCanvas() {
     if (!canvas) return;
     ctx = canvas.getContext("2d");
     resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
+    new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
 }
 
 function resizeCanvas() {
@@ -1373,10 +1359,15 @@ function resizeCanvas() {
 
 function startPingStream() {
     executePing();
-    pingInterval = setInterval(executePing, 1500);
+    pingInterval = setInterval(() => {
+        if (!document.hidden && (byId("tab-overview").classList.contains("active") || sampleRun)) executePing();
+    }, 2000);
 }
 
+let pingPending = false;
 async function executePing(target = "1.1.1.1") {
+    if (pingPending) return;
+    pingPending = true;
     try {
         const res = await fetch(`${API_BASE}/api/ping`, {
             method: "POST",
@@ -1387,13 +1378,16 @@ async function executePing(target = "1.1.1.1") {
         const data = await res.json();
 
         if (!data.success) {
+            recentPing = null;
             // No fake numbers — show the gap honestly
             document.getElementById("valPing").textContent = "--";
             document.getElementById("valJitter").textContent = "Jitter: --";
             return;
         }
 
-        if (data.avg > 0) {
+        if (Number.isFinite(data.avg)) {
+            recentPing = data.avg;
+            drawTrend("ping", data.avg);
             document.getElementById("valPing").textContent = data.avg;
             document.getElementById("valJitter").textContent = `Jitter: ${data.jitter}ms`;
             
@@ -1413,34 +1407,35 @@ async function executePing(target = "1.1.1.1") {
             drawPingChart();
         }
     } catch (e) {
+        recentPing = null;
         console.error("executePing error", e);
+    } finally {
+        pingPending = false;
     }
 }
 
 function drawPingChart() {
-    if (!ctx || !canvas || pingHistory.length < 2) return;
+    if (!ctx || !canvas || !canvas.width || !canvas.height) return;
+    if (pingHistory.length < 2) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#9caabb";
+        ctx.font = "13px Segoe UI";
+        ctx.fillText("Waiting for latency samples…", canvas.width / 2, canvas.height / 2);
+        return;
+    }
     const w = canvas.width;
     const h = canvas.height;
 
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle background grid lines
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
-    ctx.lineWidth = 1;
-    for (let y = 20; y < h; y += 30) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-    }
-
-    const maxVal = Math.max(...pingHistory, 35) + 5;
-    const minVal = Math.max(0, Math.min(...pingHistory) - 5);
-    const stepX = w / (MAX_PING_HISTORY - 1);
+    const maxVal = Math.max(...pingHistory) + 3;
+    const minVal = Math.max(0, Math.min(...pingHistory) - 3);
+    const stepX = w / (pingHistory.length - 1);
 
     // Gradient fill under the line — monochrome iOS
     const gradient = ctx.createLinearGradient(0, 0, 0, h);
-    gradient.addColorStop(0, "rgba(255, 255, 255, 0.35)");
+    gradient.addColorStop(0, "rgba(87, 183, 255, 0.35)");
     gradient.addColorStop(1, "rgba(255, 255, 255, 0.0)");
 
     ctx.beginPath();
@@ -1468,7 +1463,7 @@ function drawPingChart() {
         else ctx.lineTo(x, y);
     });
 
-    ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = "#60baff";
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
@@ -1480,7 +1475,7 @@ function drawPingChart() {
 
     ctx.beginPath();
     ctx.arc(lastX, lastY, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#60baff";
     ctx.fill();
     ctx.beginPath();
     ctx.arc(lastX, lastY, 8, 0, Math.PI * 2);
@@ -1523,14 +1518,12 @@ function bindEvents() {
     // Manual Ping
     const btnPing = document.getElementById("btnManualPing");
     if (btnPing) btnPing.addEventListener("click", () => {
-        btnPing.textContent = "Pinging...";
-        executePing().then(() => btnPing.textContent = "Ping Now");
+        btnPing.disabled = true;
+        executePing().finally(() => { btnPing.disabled = false; });
     });
 
     // Standby RAM Purge
-    const btnPurge1 = document.getElementById("btnQuickPurgeRam");
     const btnPurge2 = document.getElementById("btnPurgeRamTab");
-    if (btnPurge1) btnPurge1.addEventListener("click", purgeStandbyRam);
     if (btnPurge2) btnPurge2.addEventListener("click", purgeStandbyRam);
 
     // MTU is fixed at 1500. The slider, the fragmentation test button and the second
@@ -1592,8 +1585,9 @@ if (btnApplyGamingMtu) btnApplyGamingMtu.addEventListener("click", () => applyMt
     if (btnDisableTasks) btnDisableTasks.addEventListener("click", disableAllTasks);
 
     // Advanced catalog search - instant client-side filtering
-    const advSearch = document.getElementById("advSearch");
-    if (advSearch) advSearch.addEventListener("input", renderCatalog);
+    for (const id of ["advSearch", "catalogSearch", "networkSearch", "categoryFilter", "stateFilter"]) {
+        byId(id).addEventListener("input", renderCatalog);
+    }
 
     // Startup Apps Search & Refresh
     const startupSearch = document.getElementById("startupSearch");
@@ -1601,6 +1595,12 @@ if (btnApplyGamingMtu) btnApplyGamingMtu.addEventListener("click", () => applyMt
 
     const btnRefStartup = document.getElementById("btnRefreshStartup");
     if (btnRefStartup) btnRefStartup.addEventListener("click", fetchStartupApps);
+
+    byId("processSearch").oninput = renderProcesses;
+    byId("processSort").onchange = renderProcesses;
+    setInterval(() => {
+        if (!document.hidden && byId("tab-processes").classList.contains("active")) fetchProcesses();
+    }, 3000);
 
     // Refresh Processes
     const btnRefProc = document.getElementById("btnRefreshProcesses");
@@ -1637,7 +1637,7 @@ async function createRestorePoint() {
 }
 
 async function revertDefaults() {
-    if (!confirm("Revert network MTU, DNS, and BCD timer settings to Windows factory defaults?")) return;
+    if (!confirm("Reset the entire tweak catalog, network, power, services and timer settings? This can overwrite custom settings. Use Undo changes for guided profiles.")) return;
     
     showToast("Reverting tweaks to factory defaults...", "warn");
     appendLog(">>> REVERTING SETTINGS TO WINDOWS DEFAULTS <<<");
@@ -1650,6 +1650,8 @@ async function revertDefaults() {
             showToast("Defaults restored successfully.", "info");
             fetchSystemStatus();
             fetchNetworkStatus();
+            loadPlans();
+            refreshProfiles();
             fetchCatalog(); // refresh General Tweaks switches to reflect reverted state
         }
     } catch (e) {
@@ -1753,13 +1755,14 @@ window.applyDns = async function(dnsArray) {
 };
 
 async function applyNetworkTweaks() {
+    if (!confirm("Apply all network tweaks? Windows will change adapter and TCP settings. This can interrupt your connection.")) return;
     showToast("Applying TCP & NIC Network Optimizations...", "info");
     try {
         const res = await fetch(`${API_BASE}/api/tweak/network`, { method: "POST" });
         const data = await res.json();
         if (data.success && data.logs) {
             data.logs.forEach(l => appendLog(l, "ok"));
-            showToast("Network Stack Tuned for Lowest Latency!", "success");
+            showToast("Network changes applied.", "success");
             fetchNetworkStatus();
         } else {
             // Previously silent: the "if" had no else, so a failure left the user
@@ -1775,6 +1778,7 @@ async function applyNetworkTweaks() {
 }
 
 async function applySystemTweaks() {
+    if (!confirm("Apply all system tweaks, including boot timers, power settings, game capture and memory changes? These can increase heat or reduce stability. A restart may be required.")) return;
     showToast("Applying Kernel & Latency Optimizations...", "info");
     try {
         const res = await fetch(`${API_BASE}/api/tweak/system`, { method: "POST" });
@@ -2035,64 +2039,65 @@ async function disableAllTasks() {
     }
 }
 
-const PROTECTED_PROCESSES = new Set([
-    'lsass', 'csrss', 'winlogon', 'services', 'smss',
-    'wininit', 'System', 'Registry', 'Idle', 'MemCompression',
-    'SecurityHealthService', 'MsMpEng', 'dwm', 'svchost',
-    'fontdrvhost', 'ntoskrnl', 'conhost', 'explorer'
-]);
+let processRows = [];
+let processesPending = false;
+
+function renderProcesses() {
+    const query = byId('processSearch').value.trim().toLowerCase();
+    const sort = byId('processSort').value;
+    const list = processRows.filter(p => p.name.toLowerCase().includes(query) || String(p.id) === query);
+    list.sort((a,b) => (b[sort] ?? -1) - (a[sort] ?? -1));
+    const body = byId('processTableBody');
+    const fragment = document.createDocumentFragment();
+    for (const p of list) {
+        const row = document.createElement('tr');
+        for (const value of [p.name, p.id, p.memoryMB + ' MB', p.cpuPercent == null ? '—' : p.cpuPercent + '%']) {
+            row.insertCell().textContent = value;
+        }
+        const cell = row.insertCell();
+        if (p.protected) {
+            cell.textContent = 'Protected';
+        } else {
+            const button = document.createElement('button');
+            button.className = 'btn btn-secondary btn-sm';
+            button.textContent = 'End task';
+            button.onclick = () => killProcess(p);
+            cell.append(button);
+        }
+        fragment.append(row);
+    }
+    body.replaceChildren(fragment);
+    if (!list.length) body.insertRow().insertCell().textContent = 'No matching processes';
+}
 
 async function fetchProcesses() {
+    if (processesPending) return;
+    processesPending = true;
     try {
-        const res = await fetch(`${API_BASE}/api/processes`);
-        if (!res.ok) return;
-        const list = await res.json();
-
-        const tbody = document.getElementById("processTableBody");
-        if (!tbody) return;
-
-        tbody.innerHTML = list.map(p => {
-            const isProtected = PROTECTED_PROCESSES.has(p.name);
-            const categoryBadge = isProtected
-                ? `<span class="badge badge-danger">SYSTEM PROCESS</span>`
-                : p.isBloat
-                    ? `<span class="badge badge-warning">BACKGROUND BLOAT</span>`
-                    : `<span class="badge badge-neutral">ACTIVE APP</span>`;
-            const actionCell = isProtected
-                ? `<span class="badge badge-neutral" title="System process — cannot be terminated safely">\uD83D\uDD12 Protected</span>`
-                : `<button class="btn btn-danger btn-sm" style="padding:2px 8px; font-size:0.68rem;" onclick="killProcess(${p.id}, '${p.name}')">End Task</button>`;
-            return `<tr>
-                <td><strong>${p.name}</strong></td>
-                <td style="font-family:var(--font-mono);">${p.id}</td>
-                <td style="font-family:var(--font-mono);">${p.memoryMB} MB</td>
-                <td>${categoryBadge}</td>
-                <td>${actionCell}</td>
-            </tr>`;
-        }).join("");
-    } catch (e) {
-        console.error("fetchProcesses error", e);
+        const data = await dashboardRequest('/api/processes');
+        processRows = Array.isArray(data) ? data : [data];
+        if (!byId('processTableBody').contains(document.activeElement)) renderProcesses();
+    } catch (error) {
+        appendLog('Process list unavailable. ' + error.message, 'err');
+    } finally {
+        processesPending = false;
     }
 }
 
-window.killProcess = async function(pid, name) {
-    if (!confirm(`Terminate process ${name} (PID: ${pid})?`)) return;
+async function killProcess({ id: pid, name, identity }) {
+    if (!confirm('End ' + name + ' (PID ' + pid + ')? Unsaved work may be lost.')) return;
     try {
-        const res = await fetch(`${API_BASE}/api/processes/kill`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ pid })
-        });
-        const data = await res.json();
-        if (data.success) {
-            appendLog(`[OK] Process ${name} (${pid}) terminated.`, "ok");
-            showToast(`Terminated ${name}`, "info");
-            fetchProcesses();
-            fetchSystemStatus();
-        }
-    } catch (e) {
-        appendLog(`[ERR] Failed to kill process ${pid}: ${e.message}`, "err");
+        const result = await dashboardRequest('/api/processes/kill', { pid, identity });
+        if (!result.success) throw new Error('Could not stop this process.');
+        appendLog('Stopped ' + name + ' (' + pid + ')', 'ok');
+        byId('processSearch').focus();
+        fetchProcesses();
+        fetchSystemStatus();
+    } catch (error) {
+        appendLog(error.message, 'err');
+        showToast(error.message, 'error');
     }
-};
+}
 
 // -----------------------------------------------------------------------------
 // STARTUP APPLICATIONS MANAGER
