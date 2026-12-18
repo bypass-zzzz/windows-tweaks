@@ -230,6 +230,8 @@ dialog p, .dialog-footer span { color:var(--text-secondary); font-size:13px; }
 .choice small, .find-result small { display:block; font-size:12px; color:var(--quiet); margin-top:4px; }
 .choice input { accent-color:var(--highlight); width:17px; height:17px; margin-top:2px; flex:none; }
 .choice:has(:disabled) { opacity:.6; cursor:default; }
+.choice.is-risky small { color:#ffc3b8; }
+.risk-tag { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.02em; color:#ff8a78; border:1px solid #ff8a7866; border-radius:5px; padding:0 5px; margin-right:2px; }
 .find-result { width:100%; text-align:left; border-width:1px 0 0; background:none; align-items:center; justify-content:space-between; }
 .find-result:hover { background:#ffffff09; }
 .find-result small { white-space:nowrap; }

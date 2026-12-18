@@ -6,12 +6,25 @@ $tokens = $null
 $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw $errors[0] }
+$tables = @('$script:ProfileGroups','$script:RegTweaks','$script:ProfileTargets','$script:ProfileOptIn','$script:ProfileNotes','$script:ProfileExtras','$script:ProfileText')
 foreach ($statement in $tree.EndBlock.Statements) {
     if ($statement -is [Management.Automation.Language.FunctionDefinitionAst] -or
-        $statement.Left.Extent.Text -in @('$script:ProfileGroups','$script:RegTweaks')) {
+        $statement.Left.Extent.Text -in $tables) {
         . ([scriptblock]::Create($statement.Extent.Text))
     }
 }
+
+# The power plan item talks to powercfg. Replace it with an in-memory plan list
+# so this test never changes the real active plan.
+$script:FakeBalanced = '381b4222-f694-41f0-9685-ff5bb260df2e'
+$script:FakeFast = '11111111-2222-3333-4444-555555555555'
+$script:FakeActive = $script:FakeBalanced
+function powercfg.exe {
+    if ($args[0] -eq '/getactivescheme') { return "Power Scheme GUID: $script:FakeActive  (Test) *" }
+    if ($args[0] -eq '/setactive') { $script:FakeActive = "$($args[1])"; return }
+    throw "Unexpected powercfg call: $args"
+}
+function Get-PreferredPowerScheme { return [pscustomobject]@{ Guid = $script:FakeFast; Name = 'Ultimate Performance' } }
 
 $root = 'HKCU:\Software\WindowsTweaksTest-' + [guid]::NewGuid().ToString('N')
 $script:ProfileStore = "$root\Backup"
@@ -21,40 +34,117 @@ foreach ($group in $script:ProfileGroups.Values) {
         if (-not $eligible.ContainsKey($id)) { throw "Missing profile entry $id" }
     }
 }
-# Redirect every user and machine write to an isolated test key.
+foreach ($group in $script:ProfileOptIn.Keys) {
+    foreach ($id in $script:ProfileOptIn[$group].Keys) {
+        if ($id -notin $script:ProfileGroups[$group]) { throw "Opt-in $id is not in the $group profile" }
+    }
+}
+# Redirect every user and machine write to an isolated test key. Profile-only
+# entries (pf*) mirror System tuning switches, so they are left out of the
+# one-owner check that applies to catalog cards.
 $owners = @{}
-foreach ($def in $script:RegTweaks) {
-    if ($def.type -eq 'enum' -or $def.type -eq 'merge') { continue }
-    foreach ($item in $def['values']) {
-        $name = "$(Get-ValuePath $def $item)\$($item.name)"
-        if ($owners.ContainsKey($name)) { throw "Duplicate registry target in $($def.id) and $($owners[$name])" }
-        $owners[$name] = $def.id
-        if ($item.path) { $item.path = "$root\$($def.id)\extra" }
+foreach ($def in (@($script:RegTweaks) + @($script:ProfileExtras))) {
+    if ($def.kind -eq 'plan') { continue }
+    if ($def.type -ne 'enum' -and $def.type -ne 'merge') {
+        foreach ($item in $def['values']) {
+            if ($def.id -notlike 'pf*') {
+                $name = "$(Get-ValuePath $def $item)\$($item.name)"
+                if ($owners.ContainsKey($name)) { throw "Duplicate registry target in $($def.id) and $($owners[$name])" }
+                $owners[$name] = $def.id
+            }
+            if ($item.path) { $item.path = "$root\$($def.id)\extra" }
+        }
     }
     $def.path = "$root\$($def.id)"
 }
+foreach ($def in $eligible.Values) {
+    if ($def.kind -eq 'plan') { continue }
+    foreach ($t in (Get-ProfileTargets $def)) {
+        if ($t.path -notlike "$root\*") { throw "Profile target outside the test key at $($def.id)" }
+    }
+}
+
+# Give half the items a custom starting value and leave the rest absent, so
+# undo has to restore both a value nobody would guess and a missing value.
+function Set-StartingState($def, $index) {
+    if ($def.kind -eq 'plan') { $script:FakeActive = $script:FakeBalanced; return }
+    New-Item -Path $def.path -Force | Out-Null
+    if ($def.type -eq 'merge') {
+        Set-ItemProperty -LiteralPath $def.path -Name $def.valueName -Value "Keep=7;$($def.mergeKey)=$($def.mergeOff);" -Type String
+        return
+    }
+    if ($def.type -eq 'enum') {
+        $other = @($def.options | Where-Object { "$($_.v)" -ne 'unset' -and "$($_.v)" -ne "$($script:ProfileTargets[$def.id])" } | Select-Object -First 1)
+        if ($index % 2 -eq 0 -or -not $other.Count) { return }
+        if ($def.valueType -eq 'String') { Set-ItemProperty -LiteralPath $def.path -Name $def.valueName -Value "$($other[0].v)" -Type String }
+        else { Set-ItemProperty -LiteralPath $def.path -Name $def.valueName -Value ([int]$other[0].v) -Type DWord }
+        return
+    }
+    if ($index % 2 -eq 0) { return }
+    $first = $def['values'][0]
+    $firstPath = Get-ValuePath $def $first
+    if (-not (Test-Path -LiteralPath $firstPath)) { New-Item -Path $firstPath -Force | Out-Null }
+    if ($first.type -eq 'String') { Set-ItemProperty -LiteralPath $firstPath -Name $first.name -Value 'custom' -Type String }
+    else { Set-ItemProperty -LiteralPath $firstPath -Name $first.name -Value 12345 -Type DWord }
+}
+
 try {
     $DryRun = $false
-    $ids = @($eligible.Keys)
-    $first = $eligible[$ids[0]]
-    New-Item -Path $first.path -Force | Out-Null
-    $original = 1 - $first['values'][0].on
-    Set-ItemProperty -LiteralPath $first.path -Name $first['values'][0].name -Value $original -Type DWord
-    $apply = @{ action='apply'; ids=$ids } | ConvertTo-Json -Compress
-    $undo = @{ action='undo'; ids=$ids } | ConvertTo-Json -Compress
+    $ids = @($eligible.Keys | Sort-Object)
+    $index = 0
+    foreach ($id in $ids) { Set-StartingState $eligible[$id] $index; $index++ }
+    $before = @{}
+    foreach ($id in $ids) { $before[$id] = Get-ProfileSnapshotText $eligible[$id] }
+
     $invalid = Invoke-ProfileAction POST '{"action":"apply","ids":["adId","unlisted"]}'
     if ($invalid.success -or (Test-Path $script:ProfileStore)) { throw 'Invalid batch reached a write' }
+
+    $review = Invoke-ProfileAction POST '{"action":"preview","group":"Gaming"}'
+    if (-not $review.success -or @($review.items).Count -ne $script:ProfileGroups.Gaming.Count) { throw 'Gaming preview is incomplete' }
+    if (@($review.items | Where-Object { $_.risk -and -not $_.optIn }).Count) { throw 'A risky item would start checked' }
+    if (Test-Path $script:ProfileStore) { throw 'Preview wrote a backup' }
+
+    $pending = @($ids | Where-Object { -not (Test-ProfileApplied $eligible[$_]) })
+    $apply = @{ action='apply'; ids=$ids } | ConvertTo-Json -Compress
     $result = Invoke-ProfileAction POST $apply
-    if (-not $result.success -or $result.changed.Count -ne $ids.Count) { throw ($result | ConvertTo-Json) }
+    if (-not $result.success -or $result.changed.Count -ne $pending.Count) { throw ($result | ConvertTo-Json) }
+    foreach ($id in $ids) { if (-not (Test-ProfileApplied $eligible[$id])) { throw "Not applied: $id" } }
+    if ($script:FakeActive -ne $script:FakeFast) { throw 'Power plan was not switched' }
     $retry = Invoke-ProfileAction POST $apply
-    if (-not $retry.success -or $retry.changed.Count) { throw 'Repeat apply changed the backup' }
-    $result = Invoke-ProfileAction POST $undo
-    if (-not $result.success -or (Read-ProfileValue $first) -ne "$original") { throw ($result | ConvertTo-Json) }
-    foreach ($id in $ids[1..($ids.Count-1)]) {
-        if ((Read-ProfileValue $eligible[$id]) -ne 'missing') { throw "Left a value at $id" }
+    if (-not $retry.success -or $retry.changed.Count) { throw 'Repeat apply changed something' }
+    $listed = @((Invoke-ProfileAction GET '').saved)
+    if ($listed.Count -ne $pending.Count) { throw 'Backups do not match the applied items' }
+
+    $result = Invoke-ProfileAction POST (@{ action='undo'; ids=$listed } | ConvertTo-Json -Compress)
+    if (-not $result.success) { throw ($result | ConvertTo-Json) }
+    foreach ($id in $ids) {
+        if ((Get-ProfileSnapshotText $eligible[$id]) -ne $before[$id]) { throw "Undo did not restore $id exactly" }
     }
     if ((Invoke-ProfileAction GET '').saved.Count) { throw 'Stale backup' }
-    Write-Output "PASS $($ids.Count) profile settings, validation, retry and exact restore"
+    Write-Output "PASS $($ids.Count) profile items: preview, validation, retry and exact restore"
+
+    # A value changed by something else after the profile ran is kept on undo.
+    $probe = $eligible['noCaptureHistory']
+    $probeName = $probe['values'][0].name
+    $result = Invoke-ProfileAction POST '{"action":"apply","ids":["noCaptureHistory"]}'
+    if (-not $result.success) { throw ($result | ConvertTo-Json) }
+    Set-ItemProperty -LiteralPath $probe.path -Name $probeName -Value 7 -Type DWord
+    $result = Invoke-ProfileAction POST '{"action":"undo","ids":["noCaptureHistory"]}'
+    if ($result.success -or (Read-ProfileRaw $probe.path $probeName) -ne 7) { throw 'Undo overwrote a newer value' }
+    Remove-ItemProperty -LiteralPath $script:ProfileStore -Name 'noCaptureHistory'
+    Write-Output 'PASS newer values are kept on undo'
+
+    # Backups written by 3.2.0 and earlier still undo.
+    $legacy = $eligible['adId']
+    $value = $legacy['values'][0]
+    New-Item -Path $legacy.path -Force | Out-Null
+    Set-ItemProperty -LiteralPath $legacy.path -Name $value.name -Value $value.on -Type DWord
+    New-Item -Path $script:ProfileStore -Force | Out-Null
+    Set-ItemProperty -LiteralPath $script:ProfileStore -Name 'adId' -Value 'missing' -Type String
+    $result = Invoke-ProfileAction POST '{"action":"undo","ids":["adId"]}'
+    if (-not $result.success -or $null -ne (Read-ProfileRaw $legacy.path $value.name)) { throw ($result | ConvertTo-Json) }
+    Write-Output 'PASS 3.2.0 backups restore'
+
     # Test the actual catalog definitions, including shared DirectX values.
     $tested = 0
     foreach ($def in $script:RegTweaks) {

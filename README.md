@@ -25,8 +25,8 @@ Windows Tweaks is a Windows 10 and 11 desktop app with live resource graphs, gui
 ### 1. Overview
 
 - **Live charts** show CPU usage, memory, process count and latency to Cloudflare. Hardware details and installed power plans are on the same page. High-performance plans can increase heat and battery use.
-- **Everyday**, **Gaming** and **Privacy** cover 23 user preferences. Preview each change, uncheck anything you want to keep and apply the selection. The profiles leave system security, boot settings and services alone.
-- **Undo changes** restores selected profile values, including settings that were previously absent. The app keeps the first backup across launches under `HKCU\Software\WindowsTweaks\GuidedChanges`. If another app changed a value, review the warning in the activity log. Manual tweaks and power plans are outside profile undo.
+- **Everyday** and **Privacy** cover user preferences only. **Gaming** applies every setting in the app that lowers latency or raises game performance: 22 start checked, covering capture and overlays, Game Mode, GPU scheduling, MMCSS and CPU scheduling, power throttling, timer requests, the fastest power plan and mouse acceleration. Five more are marked **Risky** and start unchecked: Fullscreen Optimizations, SysMain, CPU side-channel mitigations, VBS and Memory Integrity. Preview each change, uncheck anything you want to keep and apply the selection. Machine-wide items need administrator rights, and several need a restart.
+- **Undo changes** restores selected profile values exactly, including settings that were previously absent, and switches back to the power plan that was active before the Gaming profile. The app keeps the first backup across launches under `HKCU\Software\WindowsTweaks\GuidedChanges`. If another app changed a value, review the warning in the activity log. Manual tweaks and power plans changed outside a profile are not covered.
 - **Compare performance** averages ten readings per run. Record a baseline, make one change and repeat with the same apps and workload. Results last for the current session. CPU differences use percentage points. Missing latency measurements are excluded. These readings cannot establish an FPS gain.
 - **Ctrl+K** searches the settings catalog and jumps to a control. General tweaks also has category and state filters.
 
@@ -185,7 +185,7 @@ The repo carries the harnesses that were used to prove the app's behavior, so fu
 
 | Tool | What it proves |
 |---|---|
-| `tools/test-profiles.ps1` | Tests profile backups, retry and undo plus 148 catalog toggles in temporary HKCU keys. |
+| `tools/test-profiles.ps1` | Tests every profile item (preview, backups, retry, exact undo, newer values kept, 3.2.0 backups) plus 148 catalog toggles in temporary HKCU keys, with powercfg replaced by a stand-in. |
 | `tools/test-endpoints-dryrun.ps1` | Exercises the endpoint surface in dry-run mode, including 71 checks on this build. |
 | `tools/test-list-truth.ps1` | Compares services, scheduled tasks and startup entries with independent readings after verifying dry-run mode. |
 | `tools/test-dryrun-guard.ps1` | Checks that mutating cmdlets without WhatIf support have a matching guard. |

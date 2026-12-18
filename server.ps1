@@ -1796,39 +1796,304 @@ function Get-RegTweakState($def) {
     return $true
 }
 
-# Guided changes are restricted to one binary user preference per catalog entry.
-# Save the original value before the first change, including a missing value.
+# Guided profiles. Each profile item is one of:
+#   - a catalog entry (values, merge or enum - an enum item names its target in
+#     $script:ProfileTargets),
+#   - a profile-only registry entry from $script:ProfileExtras, for the System
+#     tuning switches that have no catalog card (HAGS, Game Mode, ...), or
+#   - the power plan item, which switches to the preferred performance scheme.
+# Before the first change the exact registry state the item touches (or the
+# previous active power plan) is saved as JSON under GuidedChanges, so undo
+# restores the real earlier value, including "absent". Backups written by
+# 3.2.0 and earlier ('missing', '0' or '1') are still understood.
 $script:ProfileStore = 'HKCU:\Software\WindowsTweaks\GuidedChanges'
 $script:ProfileGroups = [ordered]@{
     Everyday = @('silentApps','taskbarAnim','startupAlerts','getTips','syncPromos','searchHighlights','welcomeOff','setupOff')
-    Gaming = @('noCaptureHistory','gameDvrOff','notifySound','taskbarAnim','tipAlerts','bgApps')
+    Gaming = @(
+        # Recording and overlays
+        'noCaptureHistory','gameDvrOff','pfGameDvr','xboxGameBar','pfGameMode',
+        # Interruptions
+        'notifySound','tipAlerts','taskbarAnim','bgApps',
+        # Display and GPU
+        'dxVrr','dxWindowedGames','pfHags',
+        # Scheduling, CPU and timers
+        'mmcsSystemResponsiveness','pfNetThrottle','mmcsWin32Priority','mmcsSchedulingCategory','mmcsGpuPriority',
+        'powerThrottling','timerResolution','pfPowerPlan',
+        # Input and disk
+        'pfMousePrecision','lastAccess',
+        # Opt in: trade stability or security for speed
+        'fullscreenOpt','sysmainMode','cpuMitigations','vbsOff','hvciOff'
+    )
     Privacy = @('adId','appTracking','searchHistory','typingInsights','sharePromos','storeSearch','cloudPersonal','cloudWork','hideRecent','hideFrequent')
 }
 
+# Value each dropdown entry is set to by a profile.
+# Scheduling Category is High on purpose: Microsoft documents High as the
+# 23-26 thread band and Medium as 16-22, so High is the faster band even though
+# it makes Windows ignore the separate Priority value (which is why CPU
+# Priority for Gaming is not part of the profile).
+$script:ProfileTargets = @{
+    mmcsSystemResponsiveness = 0
+    mmcsWin32Priority        = 38
+    mmcsSchedulingCategory   = 'High'
+    mmcsGpuPriority          = 8
+    sysmainMode              = 4
+}
+
+# Items that start unchecked. risk = $true marks them in red in the review list.
+# note replaces the catalog caution for the profile review when present.
+$script:ProfileOptIn = @{
+    Gaming = @{
+        fullscreenOpt  = @{ risk = $true; note = 'Can make modern games tear or stutter. Helps some older fullscreen titles. Test one game before and after.' }
+        sysmainMode    = @{ risk = $true; note = 'Only for an SSD. On a hard drive, apps and games will open noticeably slower.' }
+        cpuMitigations = @{ risk = $true; note = 'Security risk: turns off Spectre v2 and Meltdown protection. Gains are small. Restart needed.' }
+        vbsOff         = @{ risk = $true; note = 'Security risk: removes kernel isolation. Breaks Credential Guard and may affect Windows Hello. Some anti-cheat requires it. Restart needed.' }
+        hvciOff        = @{ risk = $true; note = 'Security risk: lets a compromised driver write to kernel memory. Some anti-cheat requires it on. Restart needed.' }
+    }
+}
+
+# Profile wording for entries whose catalog text explains a dropdown or its history.
+$script:ProfileText = @{
+    mmcsSystemResponsiveness = @{ label='Hold no CPU back from games'; desc='Sets MMCSS SystemResponsiveness to 0, so less CPU time is reserved for background work while a game runs.' }
+    mmcsWin32Priority        = @{ label='Give the foreground app more CPU time'; desc='Sets processor scheduling to Programs (0x26), so the window you are using gets longer CPU time slices.' }
+    mmcsSchedulingCategory   = @{ label='Run game tasks in the fastest MMCSS band'; desc='Sets the MMCSS Games task to High, thread priority 23 to 26, the highest band Microsoft documents. This is the Windows default, so it only changes something if another tool moved it.' }
+    mmcsGpuPriority          = @{ label='Raise GPU priority for games'; desc='Sets the MMCSS Games task GPU Priority to 8. Microsoft lists this value as not yet used, so treat it as unproven.' }
+    sysmainMode              = @{ label='Turn off SysMain (Superfetch)'; desc='Stops Windows preloading apps into memory, which removes background disk and CPU work.' }
+    fullscreenOpt            = @{ desc='Stops Windows applying its own scaling and frame-pacing layer to fullscreen games.' }
+}
+
+# Short notes shown for checked items whose catalog caution is long or missing.
+$script:ProfileNotes = @{
+    gameDvrOff               = 'Uncheck this if you record clips with Game Bar.'
+    pfGameDvr                = 'Uncheck this if you record clips with Game Bar.'
+    bgApps                   = 'Store apps may sync and notify later than usual.'
+    mmcsSystemResponsiveness = 'If audio crackles afterwards, undo this one first.'
+    mmcsSchedulingCategory   = 'High is the Windows default and the fastest MMCSS band.'
+    powerThrottling          = 'On a laptop this costs battery life.'
+    timerResolution          = 'Lets games that ask for a precise timer get one. Costs a little power.'
+    pfPowerPlan              = 'Keeps the CPU out of idle states. More heat and fan noise, not for a laptop with weak cooling. Undo switches back to your previous plan.'
+    pfHags                   = 'Needs a GPU and driver that support it. Restart needed.'
+    pfMousePrecision         = 'Mouse movement on the desktop will feel different. Games with raw input are not affected.'
+}
+
+$script:ProfileExtras = @(
+    @{ id='pfGameDvr'; label='Turn off Game DVR'; desc='Stops the Game DVR background recorder that runs alongside games.'; path='HKCU:\System\GameConfigStore'; values=@(@{name='GameDVR_Enabled';type='DWord';on=0}); reboot=$false }
+    @{ id='pfGameMode'; label='Turn on Game Mode'; desc='Lets Windows prioritise the game and hold back updates and background work while you play.'; path='HKCU:\SOFTWARE\Microsoft\GameBar'; values=@(@{name='AllowAutoGameMode';type='DWord';on=1}, @{name='AutoGameModeEnabled';type='DWord';on=1}); reboot=$false }
+    @{ id='pfHags'; label='Hardware-accelerated GPU scheduling'; desc='Lets the GPU manage its own memory queue, which can lower latency on supported GPUs.'; path='HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'; values=@(@{name='HwSchMode';type='DWord';on=2}); reboot=$true }
+    @{ id='pfNetThrottle'; label='Turn off network throttling'; desc='Stops MMCSS limiting network packet processing while media or games run.'; path='HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'; values=@(@{name='NetworkThrottlingIndex';type='DWord';on=-1}); reboot=$false }
+    @{ id='pfMousePrecision'; label='Turn off Enhance pointer precision'; desc='Removes mouse acceleration so the same hand movement always moves the pointer the same distance.'; path='HKCU:\Control Panel\Mouse'; values=@(@{name='MouseSpeed';type='String';on='0'}, @{name='MouseThreshold1';type='String';on='0'}, @{name='MouseThreshold2';type='String';on='0'}); reboot=$false }
+    @{ id='pfPowerPlan'; kind='plan'; label='Switch to the fastest power plan'; desc='Activates Hybrid Low Latency, Ultimate Performance or High performance, whichever this PC has.'; reboot=$false }
+)
+
 function Get-ProfileSettings {
+    $wanted = @($script:ProfileGroups.Values | ForEach-Object { $_ })
     $entries = @{}
-    foreach ($def in $script:RegTweaks) {
-        if ($def.id -notin ($script:ProfileGroups.Values | ForEach-Object { $_ })) { continue }
-        $values = $def['values']
-        if ($values.Count -ne 1 -or $values[0].type -ne 'DWord' -or $values[0].on -notin @(0,1) -or
-            $values[0].path -or $def.path -notlike 'HKCU:\*') { throw 'Invalid profile definition.' }
+    foreach ($def in (@($script:RegTweaks) + @($script:ProfileExtras))) {
+        if ($def.id -notin $wanted) { continue }
+        if ($def.type -eq 'enum') {
+            if (-not $script:ProfileTargets.ContainsKey($def.id)) { throw "Profile entry $($def.id) has no target value." }
+            $target = $script:ProfileTargets[$def.id]
+            if ("$target" -notin @($def.options | ForEach-Object { "$($_.v)" }) -or "$target" -eq 'unset') { throw "Profile target for $($def.id) is not one of its options." }
+        } elseif ($def.type -eq 'merge') {
+            if (-not $def.valueName -or -not $def.mergeKey) { throw "Invalid merge entry $($def.id)." }
+        } elseif ($def.kind -ne 'plan') {
+            if (@($def['values']).Count -lt 1) { throw "Profile entry $($def.id) writes nothing." }
+            foreach ($v in @($def['values'])) {
+                if ($v.type -notin @('DWord','String')) { throw "Unsupported value type in $($def.id)." }
+            }
+        }
         $entries[$def.id] = $def
+    }
+    foreach ($id in $wanted) {
+        if (-not $entries.ContainsKey($id)) { throw "Missing profile entry $id." }
     }
     return $entries
 }
 
-function Get-ProfileValue($def) {
-    $key = Get-Item -LiteralPath $def.path -ErrorAction Stop
-    $name = $def['values'][0].name
-    if ($name -notin $key.GetValueNames()) { return 'missing' }
-    $value = $key.GetValue($name)
-    if ($key.GetValueKind($name) -ne 'DWord' -or $value -notin @(0,1)) { throw 'Custom value cannot be saved safely.' }
+# The registry values an item touches, as path/name pairs.
+function Get-ProfileTargets($def) {
+    if ($def.type -eq 'enum' -or $def.type -eq 'merge') { return ,@(@{ path = $def.path; name = $def.valueName }) }
+    $list = @()
+    foreach ($v in @($def['values'])) { $list += @{ path = (Get-ValuePath $def $v); name = $v.name } }
+    return ,$list
+}
+
+# DWORDs are compared as signed 32-bit numbers, so -1 and 4294967295 match.
+function ConvertTo-ProfileComparable($value) {
+    if ($null -eq $value) { return $null }
+    if ($value -is [int] -or $value -is [long] -or $value -is [uint32]) {
+        $iv = [int64]$value
+        if ($iv -ge 2147483648) { $iv -= 4294967296 }
+        return "$iv"
+    }
     return "$value"
 }
 
-function Read-ProfileValue($def) {
-    if (-not (Test-Path -LiteralPath $def.path -ErrorAction Stop)) { return 'missing' }
-    return Get-ProfileValue $def
+function Read-ProfileRaw($path, $name) {
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $key = Get-Item -LiteralPath $path -ErrorAction Stop
+    if ($name -notin $key.GetValueNames()) { return $null }
+    return $key.GetValue($name, $null, 'DoNotExpandEnvironmentNames')
+}
+
+# Everything undo needs to put an item back exactly as it was.
+function Get-ProfileSnapshot($def) {
+    if ($def.kind -eq 'plan') {
+        $active = (& powercfg.exe /getactivescheme 2>$null) -join ' '
+        if ($active -notmatch '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})') { throw 'Could not read the active power plan.' }
+        return [ordered]@{ plan = $Matches[1].ToLowerInvariant() }
+    }
+    if ($def.type -eq 'merge') {
+        return [ordered]@{ pair = (Get-MergeStringValue -def $def) }
+    }
+    $values = @()
+    foreach ($t in (Get-ProfileTargets $def)) {
+        $entry = [ordered]@{ p = $t.path; n = $t.name; e = $false }
+        if (Test-Path -LiteralPath $t.path) {
+            $key = Get-Item -LiteralPath $t.path -ErrorAction Stop
+            if ($t.name -in $key.GetValueNames()) {
+                $entry.e = $true
+                $entry.k = "$($key.GetValueKind($t.name))"
+                $data = $key.GetValue($t.name, $null, 'DoNotExpandEnvironmentNames')
+                if ($data -is [byte[]]) { $data = @($data | ForEach-Object { [int]$_ }) }
+                $entry.d = $data
+            }
+        }
+        $values += $entry
+    }
+    return [ordered]@{ values = $values }
+}
+
+function Get-ProfileSnapshotText($def) {
+    return (ConvertTo-Json -InputObject (Get-ProfileSnapshot $def) -Compress -Depth 6)
+}
+
+function Restore-ProfileSnapshot($def, $snap) {
+    if ($def.kind -eq 'plan') {
+        if ("$($snap.plan)" -notmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { throw 'Backup is invalid.' }
+        & powercfg.exe /setactive $snap.plan 2>$null | Out-Null
+        return
+    }
+    if ($def.type -eq 'merge') {
+        $cur = ''
+        if (Test-Path -LiteralPath $def.path) { $cur = [string](Read-ProfileRaw $def.path $def.valueName) }
+        $pairs = Split-MergeString $cur
+        $kept = New-Object System.Collections.Generic.List[object]
+        $hit = $false
+        foreach ($p in $pairs) {
+            if ($p.key -ieq $def.mergeKey) {
+                if ($null -eq $snap.pair) { continue }
+                $p.value = "$($snap.pair)"; $hit = $true
+            }
+            $kept.Add($p)
+        }
+        if (-not $hit -and $null -ne $snap.pair) { $kept.Add([pscustomobject]@{ key = $def.mergeKey; value = "$($snap.pair)" }) }
+        if ($kept.Count -eq 0) {
+            if (Test-Path -LiteralPath $def.path) { Remove-ItemProperty -LiteralPath $def.path -Name $def.valueName -ErrorAction SilentlyContinue }
+        } else {
+            Set-ItemProperty -LiteralPath $def.path -Name $def.valueName -Value (Join-MergeString $kept) -Type String
+        }
+        return
+    }
+    foreach ($v in @($snap.values)) {
+        if (-not $v.p -or -not $v.n) { throw 'Backup is invalid.' }
+        if (-not $v.e) {
+            if ($null -ne (Read-ProfileRaw $v.p $v.n)) { Remove-ItemProperty -LiteralPath $v.p -Name $v.n }
+            continue
+        }
+        if (-not (Test-Path -LiteralPath $v.p)) { New-Item -Path $v.p -Force | Out-Null }
+        $data = $v.d
+        switch ($v.k) {
+            'DWord'       { $data = [int](ConvertTo-ProfileComparable ([int64]$data)) }
+            'QWord'       { $data = [int64]$data }
+            'Binary'      { $data = [byte[]]@($data) }
+            'MultiString' { $data = [string[]]@($data) }
+            'String'      { $data = "$data" }
+            'ExpandString'{ $data = "$data" }
+            default       { throw "Backup has an unsupported value type $($v.k)." }
+        }
+        Set-ItemProperty -LiteralPath $v.p -Name $v.n -Value $data -Type $v.k
+    }
+}
+
+function Test-ProfileSnapshotEqual($a, $b) {
+    return ((ConvertTo-Json -InputObject $a -Compress -Depth 6) -eq (ConvertTo-Json -InputObject $b -Compress -Depth 6))
+}
+
+# $true when the machine already holds what the profile would write.
+function Test-ProfileApplied($def) {
+    if ($def.kind -eq 'plan') {
+        $pref = Get-PreferredPowerScheme
+        if (-not $pref) { return $null }
+        $active = (& powercfg.exe /getactivescheme 2>$null) -join ' '
+        return ($active -match [regex]::Escape($pref.Guid))
+    }
+    if ($def.type -eq 'merge') { return [bool](Get-RegTweakState $def) }
+    if ($def.type -eq 'enum') {
+        $cur = Get-RegTweakValue -def $def
+        return ($null -ne $cur -and "$cur" -eq "$($script:ProfileTargets[$def.id])")
+    }
+    foreach ($v in @($def['values'])) {
+        $cur = Read-ProfileRaw (Get-ValuePath $def $v) $v.name
+        if ((ConvertTo-ProfileComparable $cur) -ne (ConvertTo-ProfileComparable (Get-TweakTargetValue $v))) { return $false }
+    }
+    return $true
+}
+
+function Invoke-ProfileApply($def) {
+    if ($def.kind -eq 'plan') {
+        $pref = Get-PreferredPowerScheme
+        if (-not $pref) { throw 'No Hybrid Low Latency, Ultimate Performance or High performance plan on this PC.' }
+        & powercfg.exe /setactive $pref.Guid 2>$null | Out-Null
+        return
+    }
+    if ($def.type -eq 'enum') {
+        Set-RegTweakValue -def $def -value $script:ProfileTargets[$def.id] | Out-Null
+        return
+    }
+    if ($def.type -eq 'merge') { Set-RegTweak -def $def -on $true; return }
+    foreach ($v in @($def['values'])) {
+        $vPath = Get-ValuePath $def $v
+        if (-not (Test-Path -LiteralPath $vPath)) { New-Item -Path $vPath -Force | Out-Null }
+        Set-ItemProperty -LiteralPath $vPath -Name $v.name -Value (Get-TweakTargetValue $v) -Type $v.type
+    }
+}
+
+# Backups made by 3.2.0 and earlier hold 'missing', '0' or '1' for a single DWORD.
+function Restore-LegacyProfileValue($def, $original) {
+    if ($original -notin @('missing','0','1') -or @($def['values']).Count -ne 1) { throw 'Backup is invalid.' }
+    $value = $def['values'][0]
+    $path = Get-ValuePath $def $value
+    $current = Read-ProfileRaw $path $value.name
+    $currentText = if ($null -eq $current) { 'missing' } else { ConvertTo-ProfileComparable $current }
+    if ($currentText -eq $original) { return }
+    if ($currentText -ne (ConvertTo-ProfileComparable $value.on)) { throw 'Changed outside this profile. Your newer setting was kept.' }
+    if ($original -eq 'missing') { Remove-ItemProperty -LiteralPath $path -Name $value.name }
+    else { Set-ItemProperty -LiteralPath $path -Name $value.name -Type DWord -Value ([int]$original) }
+    $after = Read-ProfileRaw $path $value.name
+    $afterText = if ($null -eq $after) { 'missing' } else { ConvertTo-ProfileComparable $after }
+    if ($afterText -ne $original) { throw 'Could not verify the restored value.' }
+}
+
+function Get-ProfileItem($def, $group, [switch]$WithState) {
+    $opt = $null
+    if ($group -and $script:ProfileOptIn.Contains($group) -and $script:ProfileOptIn[$group].ContainsKey($def.id)) { $opt = $script:ProfileOptIn[$group][$def.id] }
+    $note = if ($opt -and $opt.note) { $opt.note } elseif ($script:ProfileNotes.ContainsKey($def.id)) { $script:ProfileNotes[$def.id] } else { $null }
+    $label = $def.label
+    $desc = $def.desc
+    if ($script:ProfileText.ContainsKey($def.id)) {
+        if ($script:ProfileText[$def.id].label) { $label = $script:ProfileText[$def.id].label }
+        if ($script:ProfileText[$def.id].desc) { $desc = $script:ProfileText[$def.id].desc }
+    }
+    $item = @{ id = $def.id; label = $label; desc = $desc; note = $note; reboot = [bool]$def.reboot; optIn = [bool]$opt; risk = [bool]($opt -and $opt.risk) }
+    if ($WithState) {
+        try {
+            $state = Test-ProfileApplied $def
+            $item.available = ($null -ne $state)
+            $item.active = [bool]$state
+        } catch { $item.available = $true; $item.active = $false }
+    }
+    return $item
 }
 
 function Invoke-ProfileAction($method, $body) {
@@ -1846,6 +2111,18 @@ function Invoke-ProfileAction($method, $body) {
             return @{ success=$true; groups=$script:ProfileGroups; saved=@($saved.Keys); dryRun=[bool]$DryRun }
         }
         $requestData = ConvertFrom-Json -InputObject $body
+        if ($method -eq 'POST' -and $requestData.action -eq 'preview') {
+            # Read-only: the review dialog's list, with what is already applied.
+            $group = "$($requestData.group)"
+            $items = @()
+            if ($group) {
+                if (-not $script:ProfileGroups.Contains($group)) { throw 'Unknown profile.' }
+                foreach ($id in $script:ProfileGroups[$group]) { $items += Get-ProfileItem $settings[$id] $group -WithState }
+            } else {
+                foreach ($id in $saved.Keys) { $items += Get-ProfileItem $settings[$id] $null }
+            }
+            return @{ success=$true; items=$items; dryRun=[bool]$DryRun }
+        }
         $undo = $requestData.action -eq 'undo'
         $ids = @($requestData.ids)
         if ($method -ne 'POST' -or $requestData.action -notin @('apply','undo') -or $ids.Count -lt 1 -or $ids.Count -gt $settings.Count) {
@@ -1864,30 +2141,49 @@ function Invoke-ProfileAction($method, $body) {
         $failed = @()
         foreach ($id in ($ids | Select-Object -Unique)) {
             $def = $settings[$id]
-            $value = $def['values'][0]
             try {
-                $current = Read-ProfileValue $def
                 if ($undo) {
                     $original = $saved[$id]
-                    if ($original -isnot [string] -or $original -notin @('missing','0','1')) { throw 'Backup is invalid.' }
-                    if ($current -eq "$($value.on)") {
-                        if ($original -eq 'missing') {
-                            Remove-ItemProperty -LiteralPath $def.path -Name $value.name
-                        } else {
-                            Set-ItemProperty -LiteralPath $def.path -Name $value.name -Type DWord -Value ([int]$original)
+                    if ($original -isnot [string]) { throw 'Backup is invalid.' }
+                    if (-not $original.StartsWith('{')) {
+                        Restore-LegacyProfileValue $def $original
+                    } else {
+                        $snap = ConvertFrom-Json -InputObject $original
+                        $now = Get-ProfileSnapshot $def
+                        if (-not (Test-ProfileSnapshotEqual (ConvertFrom-Json (ConvertTo-Json -InputObject $now -Compress -Depth 6)) $snap)) {
+                            if (-not (Test-ProfileApplied $def)) { throw 'Changed outside this profile. Your newer setting was kept.' }
+                            Restore-ProfileSnapshot $def $snap
+                            $after = ConvertFrom-Json (Get-ProfileSnapshotText $def)
+                            if (-not (Test-ProfileSnapshotEqual $after $snap)) { throw 'Could not verify the restored value.' }
                         }
-                    } elseif ($current -ne $original) {
-                        throw 'Changed outside this profile. Your newer setting was kept.'
                     }
-                    if ((Read-ProfileValue $def) -ne $original) { throw 'Could not verify the restored value.' }
                     Remove-ItemProperty -LiteralPath $script:ProfileStore -Name $id
                 } else {
-                    if ($current -eq "$($value.on)") { continue }
-                    if ($saved.ContainsKey($id) -and $saved[$id] -ne $current) { throw 'A previous backup already exists.' }
-                    if (-not (Test-Path -LiteralPath $script:ProfileStore)) { New-Item -Path $script:ProfileStore -Force | Out-Null }
-                    Set-ItemProperty -LiteralPath $script:ProfileStore -Name $id -Type String -Value $current
-                    Set-RegTweak -def $def -on $true
-                    if ((Read-ProfileValue $def) -ne "$($value.on)") { throw 'Windows did not accept the setting.' }
+                    if (Test-ProfileApplied $def) { continue }
+                    # Keep the first backup: it holds the value from before any profile ran.
+                    $created = $false
+                    if (-not $saved.ContainsKey($id)) {
+                        $snapText = Get-ProfileSnapshotText $def
+                        if (-not (Test-Path -LiteralPath $script:ProfileStore)) { New-Item -Path $script:ProfileStore -Force | Out-Null }
+                        Set-ItemProperty -LiteralPath $script:ProfileStore -Name $id -Type String -Value $snapText
+                        $saved[$id] = $snapText
+                        $created = $true
+                    }
+                    try {
+                        Invoke-ProfileApply $def
+                        if (-not (Test-ProfileApplied $def)) { throw 'Windows did not accept the setting.' }
+                    } catch {
+                        # If nothing changed, a backup made just now would only make undo list it.
+                        # If part of the write landed, keep the backup so undo can put it back.
+                        $unchanged = $false
+                        try { $unchanged = Test-ProfileSnapshotEqual (ConvertFrom-Json (Get-ProfileSnapshotText $def)) (ConvertFrom-Json $saved[$id]) } catch { }
+                        if ($created -and $unchanged) {
+                            Remove-ItemProperty -LiteralPath $script:ProfileStore -Name $id -ErrorAction SilentlyContinue
+                            $saved.Remove($id)
+                        }
+                        if ($_.Exception -is [UnauthorizedAccessException] -or $_.Exception -is [Security.SecurityException]) { throw 'Needs administrator rights.' }
+                        throw
+                    }
                 }
                 $changed += $id
             } catch { $failed += "$($def.label) - $($_.Exception.Message)" }

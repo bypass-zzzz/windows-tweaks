@@ -72,40 +72,52 @@ function updateSelection() {
     actionButton.textContent = (review.dataset.undo === 'true' ? 'Restore' : 'Apply') + ' selected (' + count + ')';
 }
 
+const profileLabels = {};
+const profileName = id => profileLabels[id] || tweakName(id);
+
 async function showProfile(name) {
     const undo = !name;
+    const title = undo ? 'Undo profile changes' : name + ' profile';
     review.dataset.undo = String(undo);
-    byId('reviewTitle').textContent = undo ? 'Undo profile changes' : name + ' profile';
+    byId('reviewTitle').textContent = title;
     byId('reviewDetail').textContent = undo
         ? 'Restore selected values to their state before you applied a profile. Newer changes are preserved.'
-        : 'Choose what to apply. Original values are saved on this PC for undo. Some changes take effect at your next sign-in.';
+        : 'Choose what to apply. Original values are saved on this PC for undo. Items marked Risky start unchecked. Some changes need a restart or a new sign-in.';
     selection.replaceChildren();
     byId('reviewStatus').textContent = 'Checking current settings…';
     actionButton.disabled = true;
     review.showModal();
     try {
-        const [info, catalog] = await Promise.all([dashboardRequest('/api/profile'), dashboardRequest('/api/tweak/catalog')]);
-        if (!review.open || byId('reviewTitle').textContent !== (undo ? 'Undo profile changes' : name + ' profile')) return;
-        const ids = undo ? info.saved : info.groups[name];
-        for (const id of ids) {
-            const item = catalog.find(entry => entry.id === id);
-            if (!item) continue;
+        const info = await dashboardRequest('/api/profile', undo ? { action: 'preview' } : { action: 'preview', group: name });
+        if (!review.open || byId('reviewTitle').textContent !== title) return;
+        let pendingRestart = false;
+        for (const item of info.items) {
+            profileLabels[item.id] = item.label;
             const label = document.createElement('label');
-            label.className = 'choice';
+            label.className = 'choice' + (item.risk ? ' is-risky' : '');
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
-            checkbox.value = id;
-            checkbox.disabled = !undo && item.active;
-            checkbox.checked = undo || item.active || !item.advanced;
+            checkbox.value = item.id;
+            const unavailable = !undo && item.available === false;
+            checkbox.disabled = !undo && (item.active || unavailable);
+            checkbox.checked = undo || item.active || (!item.optIn && !unavailable);
+            if (!undo && !checkbox.disabled && checkbox.checked && item.reboot) pendingRestart = true;
             const text = document.createElement('span');
-            text.textContent = item.label + (checkbox.disabled ? ' · Already applied' : '');
+            if (item.risk) {
+                const tag = document.createElement('b');
+                tag.className = 'risk-tag';
+                tag.textContent = 'Risky';
+                text.append(tag, ' ');
+            }
+            const suffix = item.active && !undo ? ' · Already applied' : unavailable ? ' · Not available on this PC' : item.reboot && !undo ? ' · Restart needed' : '';
+            text.append(item.label + suffix);
             const detail = document.createElement('small');
-            detail.textContent = undo ? 'Restore the saved value' : item.desc + (item.advanced && item.caution ? ' ' + item.caution : '');
+            detail.textContent = undo ? 'Restore the saved value' : item.desc + (item.note ? ' ' + item.note : '');
             text.append(detail);
             label.append(checkbox, text);
             selection.append(label);
         }
-        byId('reviewStatus').textContent = info.dryRun ? 'Dry run · Changes are blocked' : '';
+        byId('reviewStatus').textContent = info.dryRun ? 'Dry run · Changes are blocked' : pendingRestart ? 'Restart after applying for every change to take effect.' : '';
         updateSelection();
     } catch (error) {
         byId('reviewStatus').textContent = error.message;
@@ -126,7 +138,7 @@ actionButton.onclick = async () => {
     try {
         const result = await dashboardRequest('/api/profile', { ids, action: undo ? 'undo' : 'apply' });
         const message = result.changed.length + (undo ? ' settings restored' : ' settings applied');
-        appendLog(message + ' · ' + result.changed.map(tweakName).join(', '));
+        appendLog(message + ' · ' + result.changed.map(profileName).join(', '));
         for (const error of result.failed) appendLog(error, 'err');
         if (!result.failed.length) {
             review.close();
