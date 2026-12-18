@@ -427,6 +427,9 @@ if ($modifiableGroup) {
 Section "guided profiles and installed power plans"
 $profile = Parse-Json -Text (Invoke-Api -Path '/api/profile').text
 Assert-True 'profiles report dry run and have a gaming group' ($profile.dryRun -and $profile.groups.Gaming.Count -gt 0)
+$beforeReview = Get-BlockCount
+$review = Parse-Json -Text (Invoke-Api -Path '/api/profile' -Body '{"action":"preview","group":"Gaming"}').text
+Assert-True 'gaming preview lists every item with its state and blocks nothing' ($review.success -and @($review.items).Count -eq $profile.groups.Gaming.Count -and @($review.items | Where-Object { $_.risk -and -not $_.optIn }).Count -eq 0 -and (Get-BlockCount) -eq $beforeReview)
 $beforeProfile = Get-BlockCount
 $preview = Parse-Json -Text (Invoke-Api -Path '/api/profile' -Body '{"action":"apply","ids":["adId"]}').text
 Assert-True 'guided writes are blocked before a backup or mutation' ($preview.blocked -and (Get-BlockCount) -gt $beforeProfile)
