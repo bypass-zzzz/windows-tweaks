@@ -349,7 +349,7 @@ $declaredTypes = @($declaredTypes | Sort-Object -Unique)
 Write-Host ("  Add-Type classes: {0}" -f ($declaredTypes -join ', ')) -ForegroundColor DarkGray
 
 # P/Invokes that only read state and are safe to run during a dry run.
-$readOnlyPInvokes = @('GetSystemTimes', 'GlobalMemoryStatusEx')
+$readOnlyPInvokes = @('GetSystemTimes', 'GlobalMemoryStatusEx', 'ProcessCount')
 
 $fnRanges = @()
 foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {

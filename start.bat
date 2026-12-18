@@ -26,7 +26,7 @@ if exist "%PORTABLE%" (
 
 :: --- Fallback: browser mode (no app binary found) ---
 :: Check for Administrative privileges
-net session >nul 2>&1
+powershell -NoProfile -Command "if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 1 }"
 if %errorlevel% neq 0 (
     echo [Tweaks] Requesting Administrator Privileges...
     powershell -Command "Start-Process cmd -ArgumentList '/c \"%~dp0start.bat\"' -Verb RunAs"

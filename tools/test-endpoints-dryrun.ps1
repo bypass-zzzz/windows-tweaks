@@ -252,6 +252,11 @@ Section "auth is still enforced in dry-run"
 $noToken = Invoke-Api -Path '/api/status' -Token 'none'
 Assert-True "'/api/status' without a token is refused (403)" ($noToken.status -eq 403) "got $($noToken.status)"
 
+$metrics = Invoke-Api -Path '/api/metrics'
+$live = Parse-Json -Text $metrics.text
+Assert-True 'lightweight metrics return live counters without a settings audit' ($metrics.status -eq 200 -and $live.dryRun -and $live.processCount -gt 0 -and $null -ne $live.ram.used -and $null -eq $live.tweaks)
+$expectedCount = (Get-Process).Count
+Assert-True 'live PID count agrees with independent process enumeration' ([Math]::Abs($live.processCount - $expectedCount) -le [Math]::Max(10, $expectedCount * 0.1)) "sample=$($live.processCount) independent=$expectedCount"
 $status = Invoke-Api -Path '/api/status'
 Assert-True "'/api/status' with the token returns 200" ($status.status -eq 200) "got $($status.status): $($status.text)"
 $statusData = Parse-Json -Text $status.text

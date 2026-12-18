@@ -292,6 +292,21 @@ public class PerfCounters {
 
     [DllImport("kernel32.dll")]
     public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
+
+    [DllImport("psapi.dll")]
+    private static extern bool EnumProcesses([Out] uint[] ids, uint capacity, out uint bytesUsed);
+
+    // The overview only needs the count. Avoid building a Process object per PID.
+    private static uint[] processIds = new uint[1024];
+    public static int ProcessCount() {
+        uint bytesUsed;
+        while (true) {
+            uint capacity = (uint)processIds.Length * sizeof(uint);
+            if (!EnumProcesses(processIds, capacity, out bytesUsed)) return -1;
+            if (bytesUsed < capacity) return (int)(bytesUsed / sizeof(uint));
+            processIds = new uint[processIds.Length * 2];
+        }
+    }
 }
 "@ -ErrorAction SilentlyContinue
 
@@ -307,14 +322,14 @@ $script:Clock = [Diagnostics.Stopwatch]::StartNew()
 # sample, so it costs nothing. Returns $null when the native type is
 # unavailable so callers can fall back to WMI.
 $script:CpuSample = $null
-$script:CpuLoadLast = 6
+$script:CpuLoadLast = $null
 
 function Get-CpuLoadSample {
     try {
         $i1 = 0L; $k1 = 0L; $u1 = 0L
         [void][PerfCounters]::GetSystemTimes([ref]$i1, [ref]$k1, [ref]$u1)
 
-        if ($null -eq $script:CpuSample) {
+        if ($null -eq $script:CpuSample -or $script:Clock.ElapsedMilliseconds - $script:CpuSample.At -gt 6000) {
             Start-Sleep -Milliseconds 120
             $i2 = 0L; $k2 = 0L; $u2 = 0L
             [void][PerfCounters]::GetSystemTimes([ref]$i2, [ref]$k2, [ref]$u2)
@@ -639,6 +654,25 @@ function Get-AuditCached([string]$key, [scriptblock]$producer) {
     return $value
 }
 
+function Get-LiveProcessCount {
+    try {
+        $count = [PerfCounters]::ProcessCount()
+        if ($count -gt 0) { return $count }
+    } catch {}
+    return (Get-Process -ErrorAction SilentlyContinue).Count
+}
+
+function Get-LiveMetrics {
+    $ram = Get-RamSample
+    $used = if ($ram) { [Math]::Round($ram.TotalGB - $ram.FreeGB, 1) } else { $null }
+    return @{
+        cpuLoad = Get-CpuLoadSample
+        ram = @{ used=$used; total=$ram.TotalGB }
+        processCount = Get-LiveProcessCount
+        dryRun = [bool]$DryRun
+    }
+}
+
 function Get-SystemAudit {
     # Per-request hit counter (the dispatcher serves one request at a time, so
     # this cannot interleave). Reported in the payload so a harness can prove a
@@ -677,6 +711,7 @@ function Get-SystemAudit {
     # $null now, and the UI renders it as a dash.
     $totalRamGB = if ($ramBlob) { $ramBlob.TotalGB } else { $null }
     $ramSample = Get-RamSample
+    if ($ramSample) { $totalRamGB = $ramSample.TotalGB }
     $freeRamGB = if ($ramSample) { $ramSample.FreeGB } else {
         $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
         if ($os -and $os.FreePhysicalMemory) { [Math]::Round($os.FreePhysicalMemory / 1MB, 1) } else { $null }
@@ -708,8 +743,7 @@ function Get-SystemAudit {
         }
     }
 
-    # Total active processes count (reuse the $cpu query above - one WMI round-trip)
-    $procCount = (Get-Process -ErrorAction SilentlyContinue).Count
+    $procCount = Get-LiveProcessCount
     $cpuLoadVal = Get-CpuLoadSample
     if ($null -eq $cpuLoadVal) {
         # Native counters unavailable - fall back to the slow WMI sample.
@@ -783,7 +817,7 @@ function Get-SystemAudit {
         telemetryDisabled = $(if ($bloat) { $bloat.TelemetryOn -eq 0 } else { $null })
         telemetryRemaining = $(if ($bloat) { $bloat.TelemetryOn } else { $null })
     }
-    # The 92-entry catalog is the other half of the expensive poll: ~100 ms of
+    # The registry catalog is the other half of the expensive poll: ~100 ms of
     # registry reads per request, for values this app is the only writer of.
     $regStates = Get-AuditCached 'regStates' {
         $s = @{}
@@ -1336,6 +1370,7 @@ function Get-ProcessList {
         @{
             id = $p.Id
             identity = $identity
+            isBackend = ($p.Id -eq $PID)
             name = $p.ProcessName
             memoryMB = [Math]::Round($p.WorkingSet64 / 1MB, 1)
             cpu = if ($null -ne $p.CPU) { [Math]::Round($p.CPU, 1) } else { $null }
@@ -1531,10 +1566,10 @@ $script:RegTweaks = @(
     @{ id="lockAds"; category="System"; label="Disable Lock Screen Ads"; desc="Kills spotlight promos and fun-fact overlays on the lock screen."; path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; values=@(@{name="RotatingLockScreenEnabled";type="DWord";on=0;off="__REMOVE__"}, @{name="RotatingLockScreenOverlayEnabled";type="DWord";on=0;off="__REMOVE__"}, @{name="SubscribedContent-338387Enabled";type="DWord";on=0;off="__REMOVE__"}); defaultOn=$false; reboot=$false },
     @{ id="timerResolution"; category="System"; label="Allow Global Timer Resolution Requests"; desc="Lets applications that ask for a high-resolution system timer actually get one, instead of Windows clamping them to the default 15.6ms tick. It does NOT raise the tick on its own - a program has to request it."; path="HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel"; values=@(@{name="GlobalTimerResolutionRequests";type="DWord";on=1;off="__REMOVE__"}); defaultOn=$false; reboot=$true; caution="Corrected after review: the old description claimed this forces a 0.5ms timer period, which is false. GlobalTimerResolutionRequests only PERMITS global requests; without a program asking, the resolution does not change. GAMMA caught this. Do NOT enable on a laptop expecting input latency gains - the effect is workload-dependent and usually small, and permitting high-resolution timers costs a little power." ; perf=$true},
         @{ id="mmcsWin32Priority"; category="Gaming"; label="Processor Allocation: Programs vs Background Services"; desc="Win32PrioritySeparation, the first control in the Windows performance dialog. Programs gives foreground apps a much larger share of quantum than background services, which is what you want when gaming. Real, but it only reweights the legacy scheduler quantum - it does not reorder threads outside MMCSS. Windows reads this under Control\PriorityControl, NOT under Multimedia\SystemProfile, so that is where it is written; an earlier version wrote a copy under SystemProfile that Windows ignored entirely."; path="HKLM:\SYSTEM\CurrentControlSet\Control\PriorityControl"; type="enum"; valueName="Win32PrioritySeparation"; options=@(@{v=38;l="Programs - 0x26 (recommended for gaming)"},@{v=24;l="Background services - 0x18"},@{v=18;l="Short background quantum - 0x12"},@{v="unset";l="Windows default (unset)"}); defaultValue=0; reboot=$true; perf=$true; caution="0x26 is also the Windows default, so this only matters if something moved it. This reweights the legacy scheduler quantum only - modern games run at a higher base priority and largely ignore it." },
-    @{ id="mmcsSystemResponsiveness"; category="Gaming"; label="System Responsiveness for Games"; desc="Clears the CPU share MMCSS holds back for non-multimedia background work, so a game is preempted less. Windows ships this value at 10 on 64-bit Windows and 20 on 32-bit; choosing Off writes 0, which is the best setting for gaming. This one is a genuine, well-understood MMCSS control rather than folklore."; path="HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile"; type="enum"; valueName="SystemResponsiveness"; options=@(@{v=0;l="Off (recommended)"},@{v=1;l="On"},@{v="unset";l="Windows default (unset - lets Windows decide)"}); defaultValue=0; reboot=$true; perf=$true; caution="Removing the reservation lets media threads take CPU the desktop wanted, which can starve the UI if a decode stalls. If audio ever crackles after setting this to Off, put it back to On or Windows default - that is the first thing to revert." },
+    @{ id="mmcsSystemResponsiveness"; category="Gaming"; label="System Responsiveness for Games"; desc="MMCSS guarantees a share of CPU resources for lower-priority tasks. Windows treats values below 10 as 20%. Test with your games and audio apps."; path="HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile"; type="enum"; valueName="SystemResponsiveness"; options=@(@{v=10;l="10% minimum"},@{v=20;l="20% minimum"},@{v=0;l="Legacy 0 (effective 20%)"},@{v=1;l="Legacy 1 (effective 20%)"},@{v="unset";l="Windows default"}); defaultValue=20; reboot=$true; perf=$true; caution="A lower guarantee can affect background tasks during heavy use." },
     @{ id="mmcsCpuPriority"; category="Gaming"; label="CPU Priority for Gaming"; desc="The MMCSS Games task priority, Tasks\Games\Priority. Choose High - 6 on the documented 1 to 8 scale, where 8 is highest. An earlier version wrote a value called Taskscheduler under Multimedia\SystemProfile, which is not a location Windows reads for game scheduling, so it did nothing."; path="HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games"; type="enum"; valueName="Priority"; options=@(@{v=6;l="High - 6 (recommended)"},@{v=8;l="Highest - 8"},@{v=4;l="Medium - 4"},@{v=2;l="Low - 2 (Windows default)"},@{v="unset";l="Windows default (unset)"}); defaultValue=2; reboot=$true; perf=$true; caution="IMPORTANT INTERACTION: this value is ignored entirely while Scheduling Category on this same task is set to High - Microsoft documents that such tasks are always treated as 2. That is the case on a stock machine, so set Scheduling Category above to Medium for this number to take any effect." },
     @{ id="mmcsSchedulingCategory"; category="Gaming"; label="Scheduling Category for Gaming"; desc="Scheduling Category, the MMCSS Games task category. This is NOT a number - it is the text value High, Medium or Low on the Games task. Choose Medium, counterintuitively: Microsoft documents that when Scheduling Category is High the task Priority is always treated as 2, so setting this to High silently cancels out the CPU Priority entry above."; path="HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games"; type="enum"; valueName="Scheduling Category"; valueType="String"; options=@(@{v="Medium";l="Medium (recommended - lets Priority apply)"},@{v="High";l="High - forces Priority to 2"},@{v="Low";l="Low"},@{v="unset";l="Windows default (unset)"}); defaultValue=0; reboot=$true; perf=$true; caution="Text, not a number. Choosing High here undoes the CPU Priority entry: Windows treats any task with a High scheduling category as Priority 2 no matter what Priority says." },
-    @{ id="mmcsGpuPriority"; category="Gaming"; label="GPU Priority for Gaming"; desc="The MMCSS Games GPU priority, Tasks\Games\GPU Priority. Choose High - 8 on the documented 0 to 31 scale. An earlier version wrote a value called GPUPriority under Multimedia\SystemProfile, using a signed -2 to 2 scale that Windows does not read; the real value is this one."; path="HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games"; type="enum"; valueName="GPU Priority"; options=@(@{v=8;l="High - 8 (recommended)"},@{v=16;l="Very high - 16"},@{v=4;l="Medium - 4"},@{v=2;l="Low - 2 (Windows default)"},@{v="unset";l="Windows default (unset)"}); defaultValue=2; reboot=$true; perf=$true; caution="Microsoft's public documentation lists this priority as NOT YET USED. That is not the same as unused, though - Microsoft does not document everything, and GPU scheduling is exactly the sort of internal plumbing that gets wired up without appearing in the public docs. No one has measured it either way. What is certain is that it now writes to the correct key with the correct 0 to 31 scale, so it is at least in the right place. Treat it as unverified rather than proven or disproven." },
+    @{ id="mmcsGpuPriority"; category="Gaming"; label="GPU Priority for Gaming"; desc="Microsoft documents this MMCSS field as unused. Keep the default unless you are restoring an earlier configuration."; path="HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games"; type="enum"; valueName="GPU Priority"; options=@(@{v=8;l="High - 8"},@{v=16;l="Very high - 16"},@{v=4;l="Medium - 4"},@{v=2;l="Low - 2 (Windows default)"},@{v="unset";l="Windows default (unset)"}); defaultValue=2; reboot=$true; perf=$true; verify=$true; caution="There is no documented performance gain from this value." },
     @{ id="svcHostSplitThreshold"; category="Gaming"; label="Svchost Split Threshold"; desc="Controls at what RAM level Windows splits services into separate svchost processes. Set at or above your installed RAM. FIXED: Windows reads SvcHostSplitThresholdInKB from HKLM:\SYSTEM\CurrentControlSet\Control in kilobytes - previous version wrote wrong name/path/unit and had zero effect."; path="HKLM:\SYSTEM\CurrentControlSet\Control"; type="enum"; valueName="SvcHostSplitThresholdInKB"; options=@(@{v=4194304;l="4 GB"},@{v=8388608;l="8 GB"},@{v=16777216;l="16 GB"},@{v=33554432;l="32 GB"},@{v=67108864;l="64 GB"},@{v="unset";l="Windows default (unset)"}); defaultValue=0; reboot=$true; perf=$true; caution="Set at or above your actual installed RAM to consolidate services into fewer svchost groups." },
     # REMOVED: id="multimediaScheduling" ("Remove Multimedia Throttle Reservation").
     # It wrote the same SystemResponsiveness value as the mmcsSystemResponsiveness
@@ -1817,10 +1852,10 @@ $script:ProfileGroups = [ordered]@{
         # Display and GPU
         'dxVrr','dxWindowedGames','pfHags',
         # Scheduling, CPU and timers
-        'mmcsSystemResponsiveness','pfNetThrottle','mmcsWin32Priority','mmcsSchedulingCategory','mmcsGpuPriority',
+        'mmcsSystemResponsiveness','pfNetThrottle','mmcsWin32Priority','mmcsSchedulingCategory',
         'powerThrottling','timerResolution','pfPowerPlan',
-        # Input and disk
-        'pfMousePrecision','lastAccess',
+        # Input and background apps
+        'pfMousePrecision','edgeStartup','edgeBackground',
         # Opt in: trade stability or security for speed
         'fullscreenOpt','sysmainMode','cpuMitigations','vbsOff','hvciOff'
     )
@@ -1833,10 +1868,9 @@ $script:ProfileGroups = [ordered]@{
 # it makes Windows ignore the separate Priority value (which is why CPU
 # Priority for Gaming is not part of the profile).
 $script:ProfileTargets = @{
-    mmcsSystemResponsiveness = 0
+    mmcsSystemResponsiveness = 10
     mmcsWin32Priority        = 38
     mmcsSchedulingCategory   = 'High'
-    mmcsGpuPriority          = 8
     sysmainMode              = 4
 }
 
@@ -1844,6 +1878,18 @@ $script:ProfileTargets = @{
 # note replaces the catalog caution for the profile review when present.
 $script:ProfileOptIn = @{
     Gaming = @{
+        edgeStartup = @{ note='Applies to all users. Edge may take longer to open.' }
+        edgeBackground = @{ note='Applies to all users. Background notifications may stop after closing Edge.' }
+        pfPowerPlan = @{ note='Higher power draw can raise temperatures and reduce battery life.' }
+        pfHags = @{ note='Requires a compatible GPU and driver. Compare frame pacing after restarting.' }
+        dxVrr = @{ note='For displays and GPUs with variable refresh support.' }
+        pfMousePrecision = @{ note='Changes desktop pointer movement for this user.' }
+        pfNetThrottle = @{ note='Can increase CPU use during heavy transfers.' }
+        mmcsSystemResponsiveness = @{ note='Applies across this PC. Restart to test.' }
+        mmcsWin32Priority = @{ note='Changes foreground scheduling for all applications.' }
+        mmcsSchedulingCategory = @{ note='Affects games that register multimedia tasks.' }
+        powerThrottling = @{ note='Can give background apps more CPU time and increase heat.' }
+        timerResolution = @{ note='May increase power usage when apps request precise timers.' }
         fullscreenOpt  = @{ risk = $true; note = 'Can make modern games tear or stutter. Helps some older fullscreen titles. Test one game before and after.' }
         sysmainMode    = @{ risk = $true; note = 'Only for an SSD. On a hard drive, apps and games will open noticeably slower.' }
         cpuMitigations = @{ risk = $true; note = 'Security risk: turns off Spectre v2 and Meltdown protection. Gains are small. Restart needed.' }
@@ -1854,10 +1900,9 @@ $script:ProfileOptIn = @{
 
 # Profile wording for entries whose catalog text explains a dropdown or its history.
 $script:ProfileText = @{
-    mmcsSystemResponsiveness = @{ label='Hold no CPU back from games'; desc='Sets MMCSS SystemResponsiveness to 0, so less CPU time is reserved for background work while a game runs.' }
+    mmcsSystemResponsiveness = @{ label='Reserve 10% for lower-priority tasks'; desc='Reduces the usual 20% guarantee for low-priority tasks while multimedia work is active. Test for audio and background app issues.' }
     mmcsWin32Priority        = @{ label='Give the foreground app more CPU time'; desc='Sets processor scheduling to Programs (0x26), so the window you are using gets longer CPU time slices.' }
     mmcsSchedulingCategory   = @{ label='Run game tasks in the fastest MMCSS band'; desc='Sets the MMCSS Games task to High, thread priority 23 to 26, the highest band Microsoft documents. This is the Windows default, so it only changes something if another tool moved it.' }
-    mmcsGpuPriority          = @{ label='Raise GPU priority for games'; desc='Sets the MMCSS Games task GPU Priority to 8. Microsoft lists this value as not yet used, so treat it as unproven.' }
     sysmainMode              = @{ label='Turn off SysMain (Superfetch)'; desc='Stops Windows preloading apps into memory, which removes background disk and CPU work.' }
     fullscreenOpt            = @{ desc='Stops Windows applying its own scaling and frame-pacing layer to fullscreen games.' }
 }
@@ -1882,7 +1927,7 @@ $script:ProfileExtras = @(
     @{ id='pfHags'; label='Hardware-accelerated GPU scheduling'; desc='Lets the GPU manage its own memory queue, which can lower latency on supported GPUs.'; path='HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'; values=@(@{name='HwSchMode';type='DWord';on=2}); reboot=$true }
     @{ id='pfNetThrottle'; label='Turn off network throttling'; desc='Stops MMCSS limiting network packet processing while media or games run.'; path='HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'; values=@(@{name='NetworkThrottlingIndex';type='DWord';on=-1}); reboot=$false }
     @{ id='pfMousePrecision'; label='Turn off Enhance pointer precision'; desc='Removes mouse acceleration so the same hand movement always moves the pointer the same distance.'; path='HKCU:\Control Panel\Mouse'; values=@(@{name='MouseSpeed';type='String';on='0'}, @{name='MouseThreshold1';type='String';on='0'}, @{name='MouseThreshold2';type='String';on='0'}); reboot=$false }
-    @{ id='pfPowerPlan'; kind='plan'; label='Switch to the fastest power plan'; desc='Activates Hybrid Low Latency, Ultimate Performance or High performance, whichever this PC has.'; reboot=$false }
+    @{ id='pfPowerPlan'; kind='plan'; label='Switch to a performance power plan'; desc='Activates Hybrid Low Latency, Ultimate Performance or High performance, whichever this PC has.'; reboot=$false }
 )
 
 function Get-ProfileSettings {
@@ -1975,6 +2020,7 @@ function Restore-ProfileSnapshot($def, $snap) {
         return
     }
     if ($def.type -eq 'merge') {
+        if ($null -ne $snap.pair -and ($snap.pair -isnot [string] -or $snap.pair -match '[;=]')) { throw 'Invalid saved graphics value.' }
         $cur = ''
         if (Test-Path -LiteralPath $def.path) { $cur = [string](Read-ProfileRaw $def.path $def.valueName) }
         $pairs = Split-MergeString $cur
@@ -1995,8 +2041,15 @@ function Restore-ProfileSnapshot($def, $snap) {
         }
         return
     }
-    foreach ($v in @($snap.values)) {
-        if (-not $v.p -or -not $v.n) { throw 'Backup is invalid.' }
+    # Backup data is user-writable. Validate every target before restoring any values.
+    $targets = Get-ProfileTargets $def
+    if ($snap.values -isnot [array] -or $snap.values.Count -ne $targets.Count) { throw 'Backup is invalid.' }
+    for ($i = 0; $i -lt $targets.Count; $i++) {
+        $entry = $snap.values[$i]
+        if ($entry.p -isnot [string] -or $entry.n -isnot [string] -or $entry.e -isnot [bool] -or
+            $entry.p -cne $targets[$i].path -or $entry.n -cne $targets[$i].name) { throw 'Backup target mismatch.' }
+    }
+    foreach ($v in $snap.values) {
         if (-not $v.e) {
             if ($null -ne (Read-ProfileRaw $v.p $v.n)) { Remove-ItemProperty -LiteralPath $v.p -Name $v.n }
             continue
@@ -2091,7 +2144,7 @@ function Get-ProfileItem($def, $group, [switch]$WithState) {
             $state = Test-ProfileApplied $def
             $item.available = ($null -ne $state)
             $item.active = [bool]$state
-        } catch { $item.available = $true; $item.active = $false }
+        } catch { $item.available = $false; $item.active = $false }
     }
     return $item
 }
@@ -2177,6 +2230,13 @@ function Invoke-ProfileAction($method, $body) {
                         # If part of the write landed, keep the backup so undo can put it back.
                         $unchanged = $false
                         try { $unchanged = Test-ProfileSnapshotEqual (ConvertFrom-Json (Get-ProfileSnapshotText $def)) (ConvertFrom-Json $saved[$id]) } catch { }
+                        if ($created -and -not $unchanged -and $def.kind -ne 'plan') {
+                            try {
+                                $prior = ConvertFrom-Json -InputObject $snapText
+                                Restore-ProfileSnapshot $def $prior
+                                $unchanged = Test-ProfileSnapshotEqual (ConvertFrom-Json (Get-ProfileSnapshotText $def)) $prior
+                            } catch { throw 'Incomplete write. Automatic rollback failed. Backup retained.' }
+                        }
                         if ($created -and $unchanged) {
                             Remove-ItemProperty -LiteralPath $script:ProfileStore -Name $id -ErrorAction SilentlyContinue
                             $saved.Remove($id)
@@ -2420,7 +2480,6 @@ function Apply-NetworkTweaks {
     # routine and the netThrottle toggle agree on what "on" means (0xFFFFFFFF).
     $srNow = $mmRead.SystemResponsiveness
     if ($null -eq $srNow) { $log += "[OK] SystemResponsiveness unset (Windows default) - owned by the System Responsiveness dropdown, left untouched." }
-    elseif ($srNow -eq 0) { $log += "[OK] SystemResponsiveness = 0 (Off, the gaming setting) - owned by the dropdown, left untouched." }
     else { $log += "[OK] SystemResponsiveness = $srNow - owned by the System Responsiveness dropdown, left untouched." }
 
     # 6. Delivery Optimization P2P
@@ -3377,6 +3436,7 @@ function Get-StartupApps {
 
     # 3. HKLM WOW6432Node Run
     $wowRun = "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"
+    $wowApproved = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"
     if (Test-Path $wowRun) {
         $props = Get-ItemProperty -Path $wowRun -ErrorAction SilentlyContinue
         if ($props) {
@@ -3385,7 +3445,7 @@ function Get-StartupApps {
                     if (-not $seen.Contains("HKLM:" + $p.Name)) {
                         $seen.Add("HKLM:" + $p.Name) | Out-Null
                         $isEnabled = $true
-                        $appr = (Get-ItemProperty -Path $hklmApproved -Name $p.Name -ErrorAction SilentlyContinue).$($p.Name)
+                        $appr = (Get-ItemProperty -Path $wowApproved -Name $p.Name -ErrorAction SilentlyContinue).$($p.Name)
                         if ($appr -and $appr.Length -gt 0 -and ($appr[0] -band 1) -eq 1) {
                             $isEnabled = $false
                         }
@@ -3393,7 +3453,7 @@ function Get-StartupApps {
                             name = $p.Name
                             command = [string]$p.Value
                             location = "HKLM: WOW64"
-                            scope = "Machine"
+                            scope = "Machine32"
                             enabled = $isEnabled
                         })
                     }
@@ -3464,37 +3524,30 @@ function Get-StartupApps {
                 name = $w.Name
                 command = $w.Command
                 location = if ($w.Location) { $w.Location } else { "Startup" }
-                scope = if ($w.User -match "\\") { "User" } else { "Machine" }
+                scope = "Inventory"
                 enabled = $isEnabled
             })
         }
     }
 
-    # Enrich with publisher and impact
+    # Match full executable paths, so similarly named programs do not share readings.
+    $workingSets = @{}
+    foreach ($process in (Get-CimInstance Win32_Process -Property ExecutablePath,WorkingSetSize -ErrorAction SilentlyContinue)) {
+        if ($process.ExecutablePath) { $workingSets[$process.ExecutablePath] += [long]$process.WorkingSetSize }
+    }
     $result = @()
     foreach ($item in $apps) {
-        $cmd = $item.command
-        $exe = ""
-        if ($cmd -match '^"([^"]+)"') { $exe = $matches[1] }
-        elseif ($cmd -match '^([^\s,]+)') { $exe = $matches[1] }
-
-        $publisher = "Unknown"
-        if ($exe -and (Test-Path $exe -PathType Leaf)) {
-            try {
-                $vi = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo
-                if ($vi.CompanyName) { $publisher = $vi.CompanyName }
-                elseif ($vi.ProductName) { $publisher = $vi.ProductName }
-            } catch {}
-        }
-
-        $n = ($item.name + " " + $publisher).ToLower()
-        $impact = "Medium"
-        if ($n -match "discord|steam|spotify|epic|medal|razer|corsair|geforce|nvidia|amd|electron|launcher") {
-            $impact = "High"
-        } elseif ($n -match "realtek|audio|synaptics|intel|security|defender|touchpad") {
-            $impact = "Low"
-        } elseif ($n -match "update|helper|service|onedrive|edge|anydesk") {
-            $impact = "Medium"
+        $cmd = [Environment]::ExpandEnvironmentVariables(([string]$item.command).Trim())
+        $exe = ''
+        if ($cmd -match '^"([^"]+\.exe)"') { $exe = $matches[1] }
+        elseif ($cmd -match '^([a-z]:\\.+?\.exe)(?:\s|,|$)') { $exe = $matches[1] }
+        $publisher = 'Unknown'
+        $memory = $null
+        if ($exe -match '^[a-z]:\\') {
+            if ($workingSets.ContainsKey($exe)) { $memory = [Math]::Round($workingSets[$exe] / 1MB, 1) }
+            $file = Get-Item -LiteralPath $exe -ErrorAction SilentlyContinue
+            if ($file.VersionInfo.CompanyName) { $publisher = $file.VersionInfo.CompanyName }
+            elseif ($file.VersionInfo.ProductName) { $publisher = $file.VersionInfo.ProductName }
         }
 
         $result += @{
@@ -3503,7 +3556,7 @@ function Get-StartupApps {
             location = $item.location
             scope = $item.scope
             publisher = $publisher
-            impact = $impact
+            memoryMB = $memory
             enabled = [bool]$item.enabled
         }
     }
@@ -3517,32 +3570,29 @@ function Set-StartupAppState($name, $scope, $enabled) {
     $byteVal = if ($enabled) { 0x02 } else { 0x03 }
     $bytes = [byte[]]@($byteVal, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
 
-    $targetKeys = @()
-    if ($scope -eq "UserFolder") {
-        $targetKeys += "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
-    } elseif ($scope -eq "SystemFolder") {
-        $targetKeys += "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
-        $targetKeys += "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
-    } elseif ($scope -eq "Machine") {
-        $targetKeys += "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
-        $targetKeys += "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
-    } else {
-        $targetKeys += "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
-        $targetKeys += "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+    $entry = @(Get-StartupApps | Where-Object { $_.name -eq $name -and $_.scope -eq $scope })
+    if ($entry.Count -ne 1) { return @{ success=$false; error='Startup entry changed. Refresh the list.' } }
+    $branch = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
+    $target = switch ($scope) {
+        'User'         { "HKCU:\$branch\Run" }
+        'Machine'      { "HKLM:\$branch\Run" }
+        'Machine32'    { "HKLM:\$branch\Run32" }
+        'UserFolder'   { "HKCU:\$branch\StartupFolder" }
+        'SystemFolder' { "HKLM:\$branch\StartupFolder" }
+        default        { return @{ success=$false; error='This item is managed outside Windows Tweaks.' } }
     }
-
-    $applied = $false
-    foreach ($k in $targetKeys) {
-        try {
-            if (-not (Test-Path $k)) {
-                New-Item -Path $k -Force -ErrorAction SilentlyContinue | Out-Null
-            }
-            Set-ItemProperty -Path $k -Name $name -Value $bytes -Type Binary -ErrorAction SilentlyContinue
-            $applied = $true
-        } catch {}
+    $valueName = if ($scope -like '*Folder') { [IO.Path]::GetFileName($entry[0].command) } else { $entry[0].name }
+    if ($DryRun) {
+        Write-WTDryRunBlock -Tool 'StartupApproved' -Arguments @($scope,$valueName) -Origin 'registry'
+        return @{ success=$false; blocked=$true; error='Dry run. Startup setting unchanged.' }
     }
-
-    return @{ success = $applied; name = $name; enabled = [bool]$enabled }
+    try {
+        if (-not (Test-Path -LiteralPath $target)) { New-Item -Path $target -Force -ErrorAction Stop | Out-Null }
+        Set-ItemProperty -LiteralPath $target -Name $valueName -Value $bytes -Type Binary -ErrorAction Stop
+        $readBack = (Get-Item -LiteralPath $target -ErrorAction Stop).GetValue($valueName)
+        if ($null -eq $readBack -or $readBack[0] -ne $byteVal) { throw 'Windows did not save this preference.' }
+        return @{ success=$true; name=$name; enabled=[bool]$enabled }
+    } catch { return @{ success=$false; error=$_.Exception.Message } }
 }
 
 # -----------------------------------------------------------------------------
@@ -3713,9 +3763,12 @@ while ($listener.IsListening) {
             $jsonOutput = $null
 
             # Background latency samples are read-only. Keep the static audit warm between writes.
-            if ($request.HttpMethod -eq "POST" -and $rawUrl -ne "/api/ping") { Reset-AuditCache }
+            if ($request.HttpMethod -eq "POST" -and $rawUrl -notin @("/api/ping","/api/profile","/api/dns-benchmark","/api/mtu-test")) { Reset-AuditCache }
 
             switch ($rawUrl) {
+                "/api/metrics" {
+                    $jsonOutput = Get-LiveMetrics
+                }
                 "/api/status" {
                     $jsonOutput = Get-SystemAudit
                 }
@@ -3871,19 +3924,20 @@ while ($listener.IsListening) {
                     }
                 }
                 "/api/startup" {
-                    $jsonOutput = Get-StartupApps
+                    $jsonOutput = @(Get-StartupApps)
                 }
                 "/api/startup/set" {
                     $jsonOutput = @{ success = $false; error = "Invalid request" }
                     if ($body) {
                         $parsed = $body | ConvertFrom-Json -ErrorAction SilentlyContinue
-                        if ($parsed.name) {
+                        if ($request.HttpMethod -eq 'POST' -and $parsed.name -is [string] -and $parsed.scope -is [string] -and $parsed.enabled -is [bool]) {
                             $jsonOutput = Set-StartupAppState -name $parsed.name -scope $parsed.scope -enabled ([bool]$parsed.enabled)
                         }
                     }
                 }
                 "/api/profile" {
                     $jsonOutput = Invoke-ProfileAction $request.HttpMethod $body
+                    if ($jsonOutput.changed.Count -or $jsonOutput.failed.Count) { Reset-AuditCache }
                 }
                 "/api/power-plans" {
                     $plans = @(Get-PowerPlans)
@@ -3958,7 +4012,7 @@ while ($listener.IsListening) {
                 }
             }
 
-            $jsonStr = $jsonOutput | ConvertTo-Json -Depth 6 -Compress
+            $jsonStr = ConvertTo-Json -InputObject $jsonOutput -Depth 6 -Compress
             $buffer = [System.Text.Encoding]::UTF8.GetBytes($jsonStr)
             $response.ContentType = "application/json; charset=utf-8"
             $response.ContentLength64 = $buffer.Length

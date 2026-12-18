@@ -4,7 +4,7 @@
 
 Windows Tweaks is a Windows 10 and 11 desktop app with live resource graphs, guided profiles and 155 searchable settings. Start with a baseline, review one profile, then run the same workload again. A quieter desktop, fewer background processes and higher frame rates are different goals. Results depend on the apps, hardware and Windows build.
 
-[Download v3.2.0](https://github.com/bypass-zzzz/windows-tweaks/releases/tag/v3.2.0) · [Latest installer and portable build](https://github.com/bypass-zzzz/windows-tweaks/releases/latest)
+[Download v3.3.0](https://github.com/bypass-zzzz/windows-tweaks/releases/tag/v3.3.0) · [Latest installer and portable build](https://github.com/bypass-zzzz/windows-tweaks/releases/latest)
 
 **Stuck on an old version?** Builds before v3.1.5 checked a private update feed that has since been retired, so they can never see or fetch newer releases on their own. If no update has arrived in a while, install the [latest release](https://github.com/bypass-zzzz/windows-tweaks/releases/latest) once - that re-points the app at the public feed, and every update after that arrives automatically.
 
@@ -25,9 +25,10 @@ Windows Tweaks is a Windows 10 and 11 desktop app with live resource graphs, gui
 ### 1. Overview
 
 - **Live charts** show CPU usage, memory, process count and latency to Cloudflare. Hardware details and installed power plans are on the same page. High-performance plans can increase heat and battery use.
-- **Everyday** and **Privacy** cover user preferences only. **Gaming** applies every setting in the app that lowers latency or raises game performance: 22 start checked, covering capture and overlays, Game Mode, GPU scheduling, MMCSS and CPU scheduling, power throttling, timer requests, the fastest power plan and mouse acceleration. Five more are marked **Risky** and start unchecked: Fullscreen Optimizations, SysMain, CPU side-channel mitigations, VBS and Memory Integrity. Preview each change, uncheck anything you want to keep and apply the selection. Machine-wide items need administrator rights, and several need a restart.
+- **Find slowdowns** samples processes for four seconds, groups them by name, and links to the largest CPU and memory users and your startup entries. A busy foreground app may be doing exactly what you intended.
+- **Everyday** and **Privacy** cover user preferences. **Gaming** offers 27 choices, including Game Mode, recording, graphics, Edge background activity, scheduling and power plans. Ten choices start selected when available. Review the rest for hardware requirements, battery use and security trade-offs. Machine-wide settings need administrator rights. Some settings need a restart.
 - **Undo changes** restores selected profile values exactly, including settings that were previously absent, and switches back to the power plan that was active before the Gaming profile. The app keeps the first backup across launches under `HKCU\Software\WindowsTweaks\GuidedChanges`. If another app changed a value, review the warning in the activity log. Manual tweaks and power plans changed outside a profile are not covered.
-- **Compare performance** averages ten readings per run. Record a baseline, make one change and repeat with the same apps and workload. Results last for the current session. CPU differences use percentage points. Missing latency measurements are excluded. These readings cannot establish an FPS gain.
+- **Compare performance** averages ten readings per run. Record a baseline, make one change and repeat with the same apps and workload. The baseline and latest averages stay on this PC across restarts until you select Clear or record a new baseline. CPU differences use percentage points. Missing latency measurements are excluded. These readings cannot establish an FPS gain.
 - **Ctrl+K** searches the settings catalog and jumps to a control. General tweaks also has category and state filters.
 
 ### 2. Network and Ping Lab
@@ -52,7 +53,7 @@ Windows Tweaks is a Windows 10 and 11 desktop app with live resource graphs, gui
 
 ### 5. Startup Apps
 
-Every program that launches with Windows, with publisher, location, startup impact and an enable/disable switch. Here the switch reads naturally: ON = runs at startup, OFF = disabled.
+Review sign-in entries sorted by the current working sets of apps with matching executable paths. Filter to enabled apps or running matches. A dash means no exact match was available. Changing a switch affects the next sign-in.
 
 ### 6. Windows Services
 
@@ -157,21 +158,21 @@ The Electron interface and the PowerShell engine handle settings locally. Networ
 +--------------------------------------------------------------+
 ```
 
-- **The backend** uses PowerShell and `System.Net.HttpListener`. It serves the UI, exposes 28 JSON endpoints and owns system writes. Background pings reuse the hardware and registry cache.
+- **The backend** uses PowerShell and `System.Net.HttpListener`. It serves the UI, exposes 29 JSON endpoints and owns system writes. Background pings reuse the hardware and registry cache.
 - **Auth is a per-process token.** Each launch generates a cryptographically random token (CSPRNG - not `Get-Random`), prints it on a marker line that the shell lifts off stdout, and requires it on every API request. It cannot be replayed across restarts, and an origin allow-list stops random web pages from poking the local API (this closed a real CORS hole in v3.1.7, where any visited web page could have posted registry writes to the local backend).
-- **Startup warm-up.** The first system audit (~2.2 s) and network audit (~1.0 s) are paid while the splash is on screen, before the listener accepts traffic, so the first real request is fast and cannot time out.
+- **Live counters** use a small metrics request every two seconds while Overview is visible. Full settings audits run separately on opening, after edits and once per minute on the dashboard.
 - **Elevation without duplicate prompts.** The installer ships a `requireAdministrator` manifest; portable and dev runs re-prompt via UAC, and the process holds the single-instance lock until the elevated copy is on its way so a burst of launches cannot each spawn its own UAC prompt.
 - **Single instance.** Spam-clicking the exe focuses the existing window instead of opening another.
 - **Auto-update.** `electron-updater` checks GitHub Releases (`latest.yml` + installer + blockmap) on launch and through **Check for Updates**. The header shows download progress and offers **Restart to install** when the update is ready.
 - **Dev hot reload.** Edits under `public/` hot-reload while the app is running in dev.
 - **Browser fallback.** `start.bat` prefers the installed app, then `dist\win-unpacked`, then the portable exe. With none present it runs the backend directly and opens the UI in the browser (Brave app-mode when available), self-elevating first.
 
-### API surface (28 endpoints)
+### API surface (29 endpoints)
 
 | Area | Endpoints |
 |---|---|
 | Profiles and plans | `/api/profile`, `/api/power-plans` |
-| Dashboards | `/api/status`, `/api/network`, `/api/processes` |
+| Dashboards | `/api/metrics`, `/api/status`, `/api/network`, `/api/processes` |
 | Network lab | `/api/ping`, `/api/dns-benchmark`, `/api/apply-dns`, `/api/mtu-test`, `/api/apply-mtu`, `/api/network/bindings` |
 | Toggles | `/api/tweak/set`, `/api/tweak/catalog`, `/api/tweak/network`, `/api/tweak/system`, `/api/tweak/all` |
 | Services | `/api/services`, `/api/services/set`, `/api/services/group`, `/api/services/optimize` |
@@ -186,7 +187,7 @@ The repo carries the harnesses that were used to prove the app's behavior, so fu
 | Tool | What it proves |
 |---|---|
 | `tools/test-profiles.ps1` | Tests every profile item (preview, backups, retry, exact undo, newer values kept, 3.2.0 backups) plus 148 catalog toggles in temporary HKCU keys, with powercfg replaced by a stand-in. |
-| `tools/test-endpoints-dryrun.ps1` | Exercises the endpoint surface in dry-run mode, including 71 checks on this build. |
+| `tools/test-endpoints-dryrun.ps1` | Exercises the endpoint surface in dry-run mode, including 74 checks on this build. |
 | `tools/test-list-truth.ps1` | Compares services, scheduled tasks and startup entries with independent readings after verifying dry-run mode. |
 | `tools/test-dryrun-guard.ps1` | Checks that mutating cmdlets without WhatIf support have a matching guard. |
 | `tools/test-main-resilience.js` | Node harness that loads the real `main.js` with Electron stubbed and a fake clock, then checks backend crash recovery, update retries and restart-to-install behavior. No window, port, or registry access. |

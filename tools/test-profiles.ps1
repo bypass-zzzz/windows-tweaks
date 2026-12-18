@@ -115,6 +115,15 @@ try {
     $listed = @((Invoke-ProfileAction GET '').saved)
     if ($listed.Count -ne $pending.Count) { throw 'Backups do not match the applied items' }
 
+    $backupKey = Get-Item -LiteralPath $script:ProfileStore
+    $backup = $backupKey.GetValue('pfGameMode')
+    $altered = ConvertFrom-Json $backup
+    $altered.values[1].p = "$root\Unexpected"
+    Set-ItemProperty -LiteralPath $script:ProfileStore -Name 'pfGameMode' -Value (ConvertTo-Json -InputObject $altered -Depth 6 -Compress)
+    $refused = Invoke-ProfileAction POST '{"action":"undo","ids":["pfGameMode"]}'
+    if ($refused.success -or -not (Test-ProfileApplied $eligible.pfGameMode) -or (Test-Path "$root\Unexpected")) { throw 'Unexpected backup target accepted' }
+    Set-ItemProperty -LiteralPath $script:ProfileStore -Name 'pfGameMode' -Value $backup
+    Write-Output 'PASS backup target validation before any write'
     $result = Invoke-ProfileAction POST (@{ action='undo'; ids=$listed } | ConvertTo-Json -Compress)
     if (-not $result.success) { throw ($result | ConvertTo-Json) }
     foreach ($id in $ids) {

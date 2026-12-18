@@ -266,3 +266,12 @@ dialog .btn-primary { border-radius:9px; font-weight:600; }
 .process-filters { display:flex; gap:12px; margin-bottom:12px; }
 .process-filters input { flex:1; margin:0; }
 #processTableBody td { font-variant-numeric:tabular-nums; }
+
+.page-heading #compareBtn { margin-left:0; }
+#scanBtn { color:var(--highlight); border-color:color-mix(in srgb, var(--highlight) 32%, transparent); }
+.scan-row { display:flex; align-items:center; justify-content:space-between; gap:18px; border-top:1px solid var(--line); padding:17px 0; }
+.scan-row strong { font-size:15px; overflow-wrap:anywhere; }
+.scan-row small { display:block; font-size:13px; color:var(--text-secondary); font-weight:400; margin-top:5px; }
+.scan-row button { flex:none; }
+#startupTableBody td:first-child { max-width: min(330px,27vw); overflow-wrap:anywhere; }
+#startupTableBody td:first-child div { max-width:100% !important; }

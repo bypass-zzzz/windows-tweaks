@@ -423,7 +423,7 @@ function pollBackend(onProgress, onReady) {
             const req = http.get({
                 hostname: '127.0.0.1',
                 port,
-                path: '/api/status',
+                path: '/api/metrics',
                 timeout: 1000,
                 headers: apiToken ? { 'X-WT-Token': apiToken } : {}
             }, (res) => {

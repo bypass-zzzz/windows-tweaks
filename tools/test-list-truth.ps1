@@ -248,7 +248,7 @@ try {
                 if ($a -and $a.Length -gt 0) { $expectOff = Get-ApprovedOff $hklmAppr $nm }
                 else { $expectOff = Get-ApprovedOff $hkcuAppr $nm }
             }
-            '^HKLM: WOW64$' { $expectOff = Get-ApprovedOff $hklmAppr $nm }
+            '^HKLM: WOW64$' { $expectOff = Get-ApprovedOff "${hklmAppr}32" $nm }
             '^Startup Folder$' {
                 $f = $userFiles | Where-Object { $_.BaseName -ieq $nm } | Select-Object -First 1
                 if ($f) { $expectOff = Get-ApprovedOff $hkcuFolderAppr $f.Name }

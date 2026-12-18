@@ -59,14 +59,14 @@ async function probeBase(url) {
     try {
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), 1500);
-        const res = await fetch(`${url}/api/status`, { signal: ctrl.signal });
+        const res = await fetch(`${url}/api/metrics`, { signal: ctrl.signal });
         clearTimeout(t);
         return res.ok;
     } catch (_) { return false; }
 }
 
 async function initApiBase() {
-    // Token first: probeBase hits /api/status, which now demands it.
+    // Token first: probeBase hits /api/metrics, which now demands it.
     await fetchApiToken();
     const candidates = [];
     try {
@@ -110,10 +110,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     refreshProfiles();
     loadPlans();
 
-    // Periodic Polling (fast + smooth)
+    // Poll only the visible counters. Full audits run on entry, after edits and
+    // once a minute to pick up changes made by other programs.
     statusInterval = setInterval(() => {
-        if (!document.hidden) fetchSystemStatus();
+        if (document.hidden) return;
+        const overview = byId('tab-overview').classList.contains('active');
+        if (sampleRun || overview) fetchSystemStatus(!!sampleRun || Date.now() - lastFullAudit < 60000);
     }, 2000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && byId('tab-overview').classList.contains('active')) fetchSystemStatus();
+    });
 });
 
 // -----------------------------------------------------------------------------
@@ -462,6 +468,7 @@ function initTabs() {
                 refreshProfiles();
                 fetchSystemStatus();
             }
+            if (['tab-system','tab-network','tab-advanced','tab-routing'].includes(targetId) && Date.now() - lastFullAudit > 20000) fetchSystemStatus();
             if (targetId === 'tab-services') fetchServices();
             if (targetId === 'tab-startup') fetchStartupApps();
             if (targetId === 'tab-processes') {
@@ -630,31 +637,39 @@ function appendLog(text, type = "info") {
 // SYSTEM STATUS AUDIT
 // -----------------------------------------------------------------------------
 let statusPending = false;
-async function fetchSystemStatus() {
-    if (statusPending) return;
+let lastFullAudit = 0;
+let refreshRequested = false;
+async function fetchSystemStatus(light = false) {
+    if (statusPending) {
+        if (!light) refreshRequested = true;
+        return;
+    }
     statusPending = true;
     try {
-        const res = await fetch(`${API_BASE}/api/status`);
+        const res = await fetch(API_BASE + (light ? '/api/metrics' : '/api/status'));
         if (!res.ok) throw new Error("Status unavailable");
         const data = await res.json();
         recordMetrics(data);
         hideBootOverlay();
 
-        // Hardware Specs Header. A failed query renders "Unavailable" instead of leaving
-        // "Detecting..." up forever as though it were still working, and the GPU refresh
-        // rate is omitted when WMI does not report one - this used to print the
-        // placeholder "60Hz" for every GPU without a rate (iGPU, virtual adapter).
-        if (data.cpu) document.getElementById("specCpu").textContent = data.cpu;
-        else document.getElementById("specCpu").textContent = "Unavailable";
-        if (data.gpus && data.gpus.length > 0) {
-            const gpu = data.gpus[0];
-            document.getElementById("specGpu").textContent = gpu.RefreshRate ? `${gpu.Name} (${gpu.RefreshRate})` : gpu.Name;
-        } else {
-            document.getElementById("specGpu").textContent = "Unavailable";
-        }
-        if (data.os) document.getElementById("specOs").textContent = data.os;
-        else document.getElementById("specOs").textContent = "Unavailable";
+        if (!light) {
+            lastFullAudit = Date.now();
+            // Hardware Specs Header. A failed query renders "Unavailable" instead of leaving
+            // "Detecting..." up forever as though it were still working, and the GPU refresh
+            // rate is omitted when WMI does not report one - this used to print the
+            // placeholder "60Hz" for every GPU without a rate (iGPU, virtual adapter).
+            if (data.cpu) document.getElementById("specCpu").textContent = data.cpu;
+            else document.getElementById("specCpu").textContent = "Unavailable";
+            if (data.gpus && data.gpus.length > 0) {
+                const gpu = data.gpus[0];
+                document.getElementById("specGpu").textContent = gpu.RefreshRate ? `${gpu.Name} (${gpu.RefreshRate})` : gpu.Name;
+            } else {
+                document.getElementById("specGpu").textContent = "Unavailable";
+            }
+            if (data.os) document.getElementById("specOs").textContent = data.os;
+            else document.getElementById("specOs").textContent = "Unavailable";
 
+        }
         // Metric Tiles. null now means "the machine did not answer" and renders as a dash.
         // Three falsy-zero bugs lived in this block: `data.cpuLoad || 4` turned a genuine
         // 0% reading into 4% (and Math.max(5, ...) then drew it as a 5% bar, so an idle
@@ -673,7 +688,7 @@ async function fetchSystemStatus() {
             const ramSticks = numOrNull(ram.sticks);
             document.getElementById("valRam").textContent = ramUsed === null ? "\u2014" : ramUsed;
             document.getElementById("valRamTotal").textContent = ramTotal === null ? "/ \u2014 GB" : `/ ${ramTotal} GB`;
-            document.getElementById("valRamSpeed").textContent =
+            if (!light) document.getElementById("valRamSpeed").textContent =
                 (ramSpeed === null ? "\u2014 MT/s" : `${ramSpeed} MT/s`) + (ramSticks ? ` (${ramSticks} modules)` : "");
         }
 
@@ -708,6 +723,10 @@ async function fetchSystemStatus() {
         console.error("fetchSystemStatus error", e);
     } finally {
         statusPending = false;
+        if (refreshRequested) {
+            refreshRequested = false;
+            fetchSystemStatus();
+        }
     }
 }
 
@@ -1502,7 +1521,8 @@ function bindEvents() {
             } else if (t && t.matches && t.matches('input[data-task]')) {
                 setTask(t.getAttribute("data-task"), t.checked);
             } else if (t && t.matches && t.matches('input[data-startup]')) {
-                toggleStartupApp(t.getAttribute("data-startup"), t.getAttribute("data-scope"), t.checked);
+                t.disabled = true;
+                toggleStartupApp(t.dataset.startup, t.dataset.scope, t.checked);
             }
         });
     }
@@ -1592,6 +1612,7 @@ if (btnApplyGamingMtu) btnApplyGamingMtu.addEventListener("click", () => applyMt
     // Startup Apps Search & Refresh
     const startupSearch = document.getElementById("startupSearch");
     if (startupSearch) startupSearch.addEventListener("input", renderStartupApps);
+    byId("startupFilter").onchange = renderStartupApps;
 
     const btnRefStartup = document.getElementById("btnRefreshStartup");
     if (btnRefStartup) btnRefStartup.addEventListener("click", fetchStartupApps);
@@ -1638,7 +1659,7 @@ async function createRestorePoint() {
 
 async function revertDefaults() {
     if (!confirm("Reset the entire tweak catalog, network, power, services and timer settings? This can overwrite custom settings. Use Undo changes for guided profiles.")) return;
-    
+
     showToast("Reverting tweaks to factory defaults...", "warn");
     appendLog(">>> REVERTING SETTINGS TO WINDOWS DEFAULTS <<<");
 
@@ -2110,7 +2131,11 @@ function renderStartupApps() {
     const q = ((document.getElementById("startupSearch") || {}).value || "").trim().toLowerCase();
     const list = cachedStartupApps || [];
 
+    const mode = byId('startupFilter').value;
     const filtered = list.filter(item => {
+        if (mode === 'disabled' && item.enabled) return false;
+        if (mode === 'enabled' && !item.enabled) return false;
+        if (mode === 'running' && (!item.enabled || !Number.isFinite(item.memoryMB))) return false;
         if (!q) return true;
         return (
             (item.name || "").toLowerCase().includes(q) ||
@@ -2121,7 +2146,7 @@ function renderStartupApps() {
     });
 
     if (countEl) {
-        countEl.textContent = q ? `${filtered.length} of ${list.length} apps` : `${list.length} apps`;
+        countEl.textContent = `${filtered.length} of ${list.length} apps`;
     }
 
     if (filtered.length === 0) {
@@ -2129,13 +2154,14 @@ function renderStartupApps() {
         return;
     }
 
+    filtered.sort((a,b) => (b.memoryMB ?? -1) - (a.memoryMB ?? -1));
     tbody.innerHTML = filtered.map(app => {
-        const impactBadge = app.impact === "High" ? "badge-danger" : app.impact === "Medium" ? "badge-warning" : "badge-neutral";
+        const memory = Number.isFinite(app.memoryMB) ? app.memoryMB + ' MB' : '—';
         const safeName = escapeHtml(app.name);
         const safePublisher = escapeHtml(app.publisher || 'Unknown');
         const safeLocation = escapeHtml(app.location || 'Registry');
         const safeCommand = escapeHtml(app.command || '');
-        const attrName = app.name.replace(/"/g, '&quot;');
+        const attrName = safeName;
         const attrScope = (app.scope || 'User').replace(/"/g, '&quot;');
 
         return `
@@ -2146,10 +2172,10 @@ function renderStartupApps() {
                 </td>
                 <td style="color:var(--text-secondary); font-size:0.8rem;">${safePublisher}</td>
                 <td><span class="badge badge-neutral" style="font-size:0.7rem;">${safeLocation}</span></td>
-                <td><span class="badge ${impactBadge}">${app.impact}</span></td>
+                <td>${memory}</td>
                 <td>
-                    <label class="switch" title="${app.enabled ? 'Enabled at startup — click to disable' : 'Disabled — click to enable'}">
-                        <input type="checkbox" data-startup="${attrName}" data-scope="${attrScope}" ${app.enabled ? 'checked' : ''}>
+                    <label class="switch" title="${app.scope === 'Inventory' ? 'Managed externally' : app.enabled ? 'Enabled at startup — click to disable' : 'Disabled — click to enable'}">
+                        <input type="checkbox" aria-label="Run ${attrName} at sign-in" ${app.scope === "Inventory" ? "disabled" : ""} data-startup="${attrName}" data-scope="${attrScope}" ${app.enabled ? 'checked' : ''}>
                         <span class="slider"></span>
                     </label>
                 </td>
@@ -2187,7 +2213,7 @@ async function toggleStartupApp(name, scope, enabled) {
         if (data.success) {
             appendLog(`[OK] Startup application '${name}' set to ${enabled ? 'ENABLED' : 'DISABLED'}.`, "ok");
             showToast(`${name} ${enabled ? 'enabled' : 'disabled'} at startup`, "success");
-            const found = cachedStartupApps.find(a => a.name === name);
+            const found = cachedStartupApps.find(a => a.name === name && a.scope === scope);
             if (found) found.enabled = enabled;
             renderStartupApps();
         } else {

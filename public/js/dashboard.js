@@ -157,6 +157,7 @@ actionButton.onclick = async () => {
         selection.inert = false;
         updateSelection();
         refreshProfiles();
+        if (ids.includes('pfPowerPlan')) loadPlans();
         fetchSystemStatus();
         fetchCatalog();
     }
@@ -263,6 +264,22 @@ function drawTrend(id, value) {
 let sampleRun = null;
 let previous = null;
 let latest = null;
+const comparisonKey = 'wt.performance.v1';
+try {
+    const saved = JSON.parse(localStorage.getItem(comparisonKey));
+    const valid = run => Array.isArray(run) && run.length === 4 && run.every(v => v === null || Number.isFinite(v));
+    if (valid(saved?.before) && Number.isFinite(saved.time)) {
+        previous = saved.before;
+        latest = valid(saved.after) ? saved.after : null;
+        byId('sampleStatus').textContent = 'Baseline from ' + new Date(saved.time).toLocaleString();
+    }
+} catch { /* Storage can be unavailable in a private browser window. */ }
+byId('clearComparison').onclick = () => {
+    previous = latest = null;
+    try { localStorage.removeItem(comparisonKey); } catch { /* Session only. */ }
+    byId('sampleStatus').textContent = 'Ready to measure';
+    showComparison();
+};
 let recentPing = null;
 const metrics = [['CPU usage','%'], ['Memory','GB'], ['Processes',''], ['Latency','ms']];
 function showComparison() {
@@ -278,6 +295,7 @@ function showComparison() {
         for (const cell of [name,format(before,unit),format(after,unit),format(delta,i === 0 ? 'pp' : unit)]) row.insertCell().textContent = cell;
     });
     byId('comparison').replaceChildren(table);
+    byId('clearComparison').hidden = !!sampleRun || !previous;
     byId('sampleButton').textContent = sampleRun ? 'Cancel run' : latest ? 'New baseline' : previous ? 'Record again' : 'Record baseline';
 }
 byId('compareBtn').onclick = () => {
@@ -319,7 +337,14 @@ function recordMetrics(data) {
         latest = averages;
     }
     sampleRun = null;
-    byId('sampleStatus').textContent = latest ? 'CPU change is in percentage points (pp).' : 'Baseline saved for this session.';
+    const sampleStatus = byId('sampleStatus');
+    try {
+        const time = latest ? JSON.parse(localStorage.getItem(comparisonKey))?.time : Date.now();
+        localStorage.setItem(comparisonKey, JSON.stringify({ before: previous, after: latest, time }));
+        sampleStatus.textContent = latest ? 'CPU change is in percentage points (pp).' : 'Baseline saved on this PC across restarts.';
+    } catch {
+        sampleStatus.textContent = 'Results available for this session only.';
+    }
     showComparison();
 }
 
@@ -439,3 +464,96 @@ function paintProfile(canvas, scene) {
     }
 }
 for (const card of document.querySelectorAll('.profile')) paintProfile(card.querySelector('canvas'), card.dataset.profile);
+
+const scanDialog = byId('scanDialog');
+let scanGeneration = 0;
+scanDialog.onclose = () => { scanGeneration++; };
+
+function scanFinding(label, detail, action, onClick) {
+    const row = document.createElement('div');
+    row.className = 'scan-row';
+    const title = document.createElement('strong');
+    title.textContent = label;
+    const description = document.createElement('small');
+    description.textContent = detail;
+    title.append(description);
+    const button = document.createElement('button');
+    button.className = 'text-action';
+    button.textContent = action + ' →';
+    button.onclick = () => {
+        scanDialog.close();
+        onClick();
+    };
+    row.append(title, button);
+    byId('scanResults').append(row);
+}
+
+function showScanFindings(processes, startup) {
+    const groups = new Map();
+    for (const process of processes) {
+        if (!process.id || !process.name || process.isBackend) continue;
+        const key = process.name.toLowerCase();
+        const group = groups.get(key) || { name: process.name, memory: 0, cpu: null, count: 0 };
+        group.count++;
+        group.memory += process.memoryMB;
+        if (Number.isFinite(process.cpuPercent)) group.cpu = (group.cpu ?? 0) + process.cpuPercent;
+        groups.set(key, group);
+    }
+    const apps = Array.from(groups.values());
+    const memory = value => value >= 1024 ? (value / 1024).toFixed(1) + ' GB' : Math.round(value) + ' MB';
+    for (const key of ['cpu','memory']) {
+        const isCpu = key === 'cpu';
+        const top = apps.sort((a,b) => (b[key] ?? -1) - (a[key] ?? -1))[0];
+        if (!top || !top[key]) continue;
+        const reading = isCpu ? top.cpu.toFixed(1) + '% CPU' : memory(top.memory) + ' working set';
+        scanFinding(top.name + ' · ' + reading,
+            (isCpu ? 'Highest recent CPU use' : 'Largest memory use') + ' across ' + top.count + (top.count === 1 ? ' process' : ' processes'),
+            'Inspect', () => {
+                byId('processSearch').value = top.name;
+                byId('processSort').value = isCpu ? 'cpuPercent' : 'memoryMB';
+                openTab('tab-processes');
+                renderProcesses();
+            });
+    }
+    const enabled = startup.filter(item => item.enabled && item.scope !== 'Inventory');
+    const running = enabled.filter(item => Number.isFinite(item.memoryMB));
+    scanFinding(enabled.length + ' enabled startup entries',
+        running.length + ' matched running apps. Turn off optional launches to reduce work at sign-in.',
+        'Review', () => {
+            byId('startupSearch').value = '';
+            byId('startupFilter').value = 'enabled';
+            openTab('tab-startup');
+        });
+}
+
+async function scanPerformance() {
+    const generation = ++scanGeneration;
+    const status = byId('scanStatus');
+    byId('scanAgain').disabled = true;
+    byId('scanResults').replaceChildren();
+    status.textContent = 'Sampling CPU and memory for four seconds…';
+    try {
+        await dashboardRequest('/api/processes');
+        if (generation !== scanGeneration) return;
+        const [startup] = await Promise.all([
+            dashboardRequest('/api/startup'),
+            new Promise(resolve => setTimeout(resolve, 4000))
+        ]);
+        if (generation !== scanGeneration) return;
+        const processes = await dashboardRequest('/api/processes');
+        if (generation !== scanGeneration) return;
+        processRows = Array.isArray(processes) ? processes : [processes];
+        showScanFindings(processRows, startup);
+        status.textContent = 'Grouped by process name. High usage can be normal for an active game or app. Shared memory may be counted more than once.';
+    } catch (error) {
+        if (generation === scanGeneration) status.textContent = 'Scan interrupted. ' + error.message;
+    } finally {
+        if (generation === scanGeneration) byId('scanAgain').disabled = false;
+    }
+}
+
+byId('scanBtn').onclick = () => {
+    scanDialog.showModal();
+    scanPerformance();
+};
+byId('scanAgain').onclick = scanPerformance;
