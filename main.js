@@ -77,22 +77,50 @@ function sendProgress(pct, status) {
 // ─── Require Administrator (tweaks touch BCD / registry / drivers) ───
 // The packaged exe also ships with a requireAdministrator manifest, but this
 // covers the portable build and dev runs, and re-prompts if UAC was skipped.
+//
+// `net session` alone is not a reliable probe: it needs the Server service
+// (LanmanServer), and when that service is disabled (common after debloat
+// tools) it fails with error 2114 even in an elevated process. The app then
+// relaunched itself as admin, the elevated copy failed the same check and
+// relaunched again, forever, with no window ever shown. `fltmc` needs admin
+// rights but no optional service, so it is tried first; `net session` stays
+// as a second opinion. Either one passing means we are elevated.
+const ADMIN_PROBES = ['fltmc >nul 2>&1', 'net session >nul 2>&1'];
+
 function isAdminSync() {
-    try {
-        require('child_process').execSync('net session >nul 2>&1', { stdio: 'ignore' });
-        return true;
-    } catch (_) { return false; }
+    const { execSync } = require('child_process');
+    for (const probe of ADMIN_PROBES) {
+        try {
+            execSync(probe, { stdio: 'ignore', windowsHide: true });
+            return true;
+        } catch (_) { /* try the next probe */ }
+    }
+    return false;
 }
+
+function isAdminAsync() {
+    return new Promise((resolve) => {
+        let i = 0;
+        const next = () => {
+            if (i >= ADMIN_PROBES.length) return resolve(false);
+            exec(ADMIN_PROBES[i++], { windowsHide: true }, (err) => (err ? next() : resolve(true)));
+        };
+        next();
+    });
+}
+
+// Marks a copy started by relaunchAsAdmin. A copy carrying it never relaunches
+// again, even if the admin probes still fail: it starts normally instead, and
+// the backend reports what it cannot change. One relaunch at most, never a loop.
+const ELEVATED_FLAG = '--wt-elevated';
 
 function relaunchAsAdmin() {
     // Always use process.execPath — require('electron') inside Electron's main
     // process returns the API namespace object, not a file path, so it would
     // produce Start-Process "[object Object]" which silently fails.
     const exe = process.execPath;
-    const args = app.isPackaged ? '' : `"${app.getAppPath()}"`;
-    const cmd = args
-        ? `Start-Process -FilePath "${exe}" -ArgumentList '${args}' -Verb RunAs`
-        : `Start-Process -FilePath "${exe}" -Verb RunAs`;
+    const args = app.isPackaged ? ELEVATED_FLAG : `"${app.getAppPath()}" ${ELEVATED_FLAG}`;
+    const cmd = `Start-Process -FilePath "${exe}" -ArgumentList '${args}' -Verb RunAs`;
 
     // This process must hold the single-instance lock until the elevated copy
     // is on its way: release it before spawning and a burst of launches could
@@ -629,11 +657,7 @@ ipcMain.on('window-maximize', () => {
 });
 ipcMain.on('window-close', () => mainWindow && mainWindow.close());
 
-ipcMain.handle('get-is-admin', async () => {
-    return new Promise((resolve) => {
-        exec('net session >nul 2>&1', (err) => resolve(!err));
-    });
-});
+ipcMain.handle('get-is-admin', () => isAdminAsync());
 
 // Report the port the backend actually bound, not the preferred one: on a
 // fallback the renderer would otherwise be pointed at a dead port.
@@ -687,10 +711,16 @@ if (!gotLock) {
 
 app.whenReady().then(() => {
     if (!isAdminSync()) {
-        // UAC prompt — the elevated copy takes over. This process stays alive
-        // (holding the lock) until relaunchAsAdmin has handed off.
-        relaunchAsAdmin();
-        return;
+        if (process.argv.includes(ELEVATED_FLAG)) {
+            // Already relaunched once and the probes still fail: start anyway
+            // rather than relaunch again (see ELEVATED_FLAG).
+            console.log('[App] admin check failed after relaunch - starting without a second relaunch');
+        } else {
+            // UAC prompt — the elevated copy takes over. This process stays alive
+            // (holding the lock) until relaunchAsAdmin has handed off.
+            relaunchAsAdmin();
+            return;
+        }
     }
 
     createSplash();        // instant — no backend wait

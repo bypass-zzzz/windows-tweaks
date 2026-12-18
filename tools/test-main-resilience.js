@@ -170,9 +170,15 @@ function makeBundle() {
     return bundle;
 }
 
-function loadApp() {
+function loadApp(opts) {
     const bundle = makeBundle();
     current = bundle;
+    // Which admin probes succeed: by default all do, so no UAC relaunch path.
+    bundle.adminOk = (opts && opts.adminOk) || { fltmc: true, net: true };
+    bundle.execSyncCalls = [];
+    const flag = '--wt-elevated';
+    process.argv = process.argv.filter(a => a !== flag);
+    if (opts && opts.relaunched) process.argv.push(flag);
 
     // Fake clock for everything main.js schedules.
     global.setTimeout = (fn, delay, ...args) => bundle.clock.setTimeout(fn, delay, ...args);
@@ -197,11 +203,22 @@ function loadApp() {
         bundle.spawnArgs.push((args || []).map(String));
         return c;
     };
-    cp.exec = (cmd, cb) => {
-        if (typeof cb === 'function') realImmediate(() => cb(null, ''));
+    const probeOk = (cmd) => {
+        if (/^fltmc\b/i.test(cmd)) return !!bundle.adminOk.fltmc;
+        if (/^net session\b/i.test(cmd)) return !!bundle.adminOk.net;
+        return true;
+    };
+    cp.exec = (cmd, optsOrCb, maybeCb) => {
+        const cb = typeof optsOrCb === 'function' ? optsOrCb : maybeCb;
+        const err = probeOk(cmd) ? null : new Error('probe failed: ' + cmd);
+        if (typeof cb === 'function') realImmediate(() => cb(err, ''));
         return { unref() {} };
     };
-    cp.execSync = () => ''; // isAdminSync(): succeed, so no UAC relaunch path
+    cp.execSync = (cmd) => {
+        bundle.execSyncCalls.push(String(cmd));
+        if (!probeOk(cmd)) throw new Error('probe failed: ' + cmd);
+        return '';
+    };
     http.get = (opts, cb) => {
         const req = new EventEmitter();
         req.destroy = () => {};
@@ -487,6 +504,39 @@ async function main() {
     Check('the reconnect reports the fallback port',
         b.channelOf('backend-status').some(p => p.state === 'ready' && p.port === 48922),
         JSON.stringify(b.channelOf('backend-status')));
+
+    // ── 9. Admin check: no relaunch loop when the Server service is off ──────
+    // `net session` fails with error 2114 when LanmanServer is disabled, even
+    // elevated. That used to relaunch the app forever with no window.
+    Section('admin check: Server service off, no relaunch loop');
+    const isRelaunch = (args) => args.some(a => /Start-Process/.test(a) && /RunAs/.test(a));
+    const isBackend = (args) => args.some(a => a.includes('server.ps1'));
+
+    b = loadApp({ adminOk: { fltmc: true, net: false } });
+    await flush();
+    Check('elevated with net session failing: fltmc passes, so no relaunch',
+        !b.spawnArgs.some(isRelaunch), JSON.stringify(b.spawnArgs));
+    Check('elevated with net session failing: the backend starts',
+        b.spawnArgs.some(isBackend), JSON.stringify(b.spawnArgs));
+    Check('get-is-admin reports admin when only fltmc passes',
+        (await b.ipcHandler('get-is-admin')()) === true);
+
+    b = loadApp({ adminOk: { fltmc: false, net: false } });
+    await flush();
+    const relaunches = b.spawnArgs.filter(isRelaunch);
+    Check('not elevated: exactly one relaunch is requested', relaunches.length === 1, JSON.stringify(b.spawnArgs));
+    Check('the relaunch marks the new copy with --wt-elevated',
+        relaunches.length === 1 && relaunches[0].some(a => a.includes('--wt-elevated')), JSON.stringify(relaunches));
+    Check('not elevated: no backend is started by the launcher', !b.spawnArgs.some(isBackend));
+    Check('get-is-admin reports not admin when every probe fails',
+        (await b.ipcHandler('get-is-admin')()) === false);
+
+    b = loadApp({ adminOk: { fltmc: false, net: false }, relaunched: true });
+    await flush();
+    Check('a relaunched copy that still fails the check does not relaunch again',
+        !b.spawnArgs.some(isRelaunch), JSON.stringify(b.spawnArgs));
+    Check('a relaunched copy starts the app instead', b.spawnArgs.some(isBackend), JSON.stringify(b.spawnArgs));
+    process.argv = process.argv.filter(a => a !== '--wt-elevated');
 
     realLog('\n=== RESULT ===');
     realLog('  passed: ' + passed);
