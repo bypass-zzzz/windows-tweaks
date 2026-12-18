@@ -200,9 +200,13 @@ Write-Host "`n--- 3. pass-through (reads must still reach the real tool) ---" -F
 $readOutput = (& reg.exe query 'HKCU\Software' 2>$null | Out-String)
 Assert-True "shadowed 'reg.exe query' returns real data" ($readOutput -match 'HKEY_CURRENT_USER') 'no output from read'
 
+$nativeBcdedit = Join-Path $env:SystemRoot 'System32\bcdedit.exe'
+$nativeOutput = (& $nativeBcdedit /enum '{current}' 2>$null | Out-String)
+$nativeExitCode = $LASTEXITCODE
+$LASTEXITCODE = $null
 $enumOutput = (& bcdedit.exe /enum '{current}' 2>$null | Out-String)
-$enumOk = ($enumOutput -match 'identifier|Windows Boot Loader|description') -or ($enumOutput.Trim().Length -eq 0)
-Assert-True "shadowed 'bcdedit.exe /enum' passes through (or declines cleanly)" $enumOk 'unexpected output'
+$enumOk = ($enumOutput -ceq $nativeOutput) -and ($LASTEXITCODE -eq $nativeExitCode)
+Assert-True "shadowed 'bcdedit.exe /enum' preserves native output and exit code" $enumOk 'wrapped call differed from the native read'
 
 # ── 4. The block log records what was stopped ────────────────────────────────
 Write-Host "`n--- 4. block log ---" -ForegroundColor Cyan

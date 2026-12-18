@@ -6,7 +6,7 @@ Windows Tweaks is a desktop app that applies real, measurable performance and de
 
 It is deliberately **not** a "one-click optimizer". Every switch is driven by what the machine actually reports: the app reads live state first, writes only when asked, and then reads the value back to prove the write landed. Any tweak that trades something away - battery life, security, stability - says so on its face, and says who should not enable it.
 
-Current release: **v3.1.10 (KERNEL EDITION)**, published to GitHub Releases with in-app auto-update (`electron-updater` + `latest.yml`).
+Current release: **v3.1.11 (KERNEL EDITION)**, published to GitHub Releases with in-app auto-update (`electron-updater` + `latest.yml`).
 
 **Stuck on an old version?** Builds before v3.1.5 checked a private update feed that has since been retired, so they can never see or fetch newer releases on their own. If no update has arrived in a while, install the [latest release](https://github.com/bypass-zzzz/windows-tweaks/releases/latest) once - that re-points the app at the public feed, and every update after that arrives automatically.
 
@@ -190,7 +190,7 @@ The repo carries the harnesses that were used to prove the app's behavior, so fu
 | `tools/test-endpoints-dryrun.ps1` | Boots a dry-run backend and exercises the endpoint surface (65 checks); safe on any machine because every write is blocked. |
 | `tools/test-list-truth.ps1` | Audits `/api/services`, `/api/tasks` and `/api/startup` against machine truth read independently of the app (89 checks); refuses to POST unless the dry-run banner is seen. |
 | `tools/test-dryrun-guard.ps1` | Re-derives the list of mutating cmdlets that lack `WhatIf` support from the source and fails if a new one is added without a matching shadow (51 checks). |
-| `tools/test-main-resilience.js` | Node harness that loads the real `main.js` with Electron stubbed and a fake clock, then proves backend crash recovery (restart ladder, new token, reconnect port, bounded give-up, no restart on shutdown) and the auto-update retry policy (42 checks). No window, port, or registry access. |
+| `tools/test-main-resilience.js` | Node harness that loads the real `main.js` with Electron stubbed and a fake clock, then checks backend crash recovery, update retries and restart-to-install behavior. No window, port, or registry access. |
 | `tools/mutation-inventory.ps1` | Inventories every mutation call site in `server.ps1` (cmdlets and external tools) to keep the dry-run guard complete. |
 | `tools/release.ps1` | The gated release runbook: branch and clean-tree check, `GH_TOKEN` validation, push main, create and push the version tag, then `npm run release`. |
 

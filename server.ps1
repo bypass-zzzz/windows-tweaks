@@ -1714,6 +1714,10 @@ function Get-RegTweakState($def) {
 
 function Set-RegTweak($def, $on) {
     $on = [bool]$on
+    if ($DryRun) {
+        Write-WTDryRunBlock -Tool 'Set-RegTweak' -Arguments @($def.id, "enabled=$on") -Origin 'registry'
+        return
+    }
     # Payload-string entries edit one pair in place; the rest of the string is
     # not ours to touch.
     if ($def.type -eq 'merge') {
