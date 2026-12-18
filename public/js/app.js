@@ -340,31 +340,47 @@ function initThemeToggle() {
 // -----------------------------------------------------------------------------
 // AUTO-UPDATE FEED â€” main process pushes status here (toast + terminal)
 // -----------------------------------------------------------------------------
-function setUpdatesButton(busy) {
+function setUpdatesButton(label, busy) {
     const btn = document.getElementById("btnCheckUpdates");
-    if (!btn) return;
-    btn.disabled = !!busy;
+    btn.disabled = busy;
     btn.style.opacity = busy ? "0.55" : "";
-    btn.style.pointerEvents = busy ? "none" : "";
-    if (busy) {
-        if (!btn.dataset.orig) btn.dataset.orig = btn.innerHTML;
-        btn.innerHTML = "Checking…";
-    } else if (btn.dataset.orig) {
-        btn.innerHTML = btn.dataset.orig;
-        delete btn.dataset.orig;
-    }
+    btn.title = label;
+    document.getElementById("updateButtonLabel").textContent = label;
 }
 
 function initUpdaterFeed() {
-    if (!window.electronAPI || !window.electronAPI.onUpdater) return;
+    const btn = document.getElementById("btnCheckUpdates");
+    if (!btn) return;
+    const api = window.electronAPI;
+    let readyToInstall = false;
     let lastProgress = 0;
-    window.electronAPI.onUpdater((status, message) => {
-        if (status === 'checking' || status === 'available' || status === 'progress') setUpdatesButton(true);
-        if (status === 'idle' || status === 'downloaded' || status === 'error' || status === 'busy') setUpdatesButton(false);
+    btn.addEventListener('click', () => {
+        if (!api?.checkUpdates) {
+            showToast('Update checks need the desktop app.', 'warn');
+            return;
+        }
+        if (readyToInstall) {
+            api.installUpdate();
+            return;
+        }
+        setUpdatesButton('Checking…', true);
+        api.checkUpdates();
+    });
+    api?.onUpdater((status, message, percent) => {
+        if (status === 'checking') setUpdatesButton('Checking…', true);
+        if (status === 'available') {
+            lastProgress = 0;
+            setUpdatesButton('Downloading…', true);
+        }
+        if (status === 'downloaded') readyToInstall = true;
+        if (status === 'idle' || status === 'downloaded' || status === 'error' || status === 'retry') {
+            setUpdatesButton(readyToInstall ? 'Restart to install' : 'Check for Updates', false);
+        }
         if (status === 'progress') {
-            const pct = parseInt((message.match(/(\d+)%/) || [])[1] || '0', 10);
-            if (pct - lastProgress < 20 && pct < 100) return; // avoid toast spam
-            lastProgress = pct;
+            setUpdatesButton(`Downloading ${percent}%`, true);
+            if (percent - lastProgress < 20 && percent !== 100) return;
+            if (percent === lastProgress) return;
+            lastProgress = percent;
         }
         appendLog(`[UPDATE] ${message || status}`);
         if (status === 'progress') return; // progress lives in the terminal, not toasts
@@ -1503,16 +1519,6 @@ function bindEvents() {
     // Revert Defaults
     const btnRevert = document.getElementById("btnRevertDefaults");
     if (btnRevert) btnRevert.addEventListener("click", revertDefaults);
-
-    // Check for Updates
-    const btnUpdates = document.getElementById("btnCheckUpdates");
-    if (btnUpdates) btnUpdates.addEventListener("click", () => {
-        if (btnUpdates.disabled) return;
-        setUpdatesButton(true);
-        showToast("Checking for updates...", "info");
-        if (window.electronAPI && window.electronAPI.checkUpdates) window.electronAPI.checkUpdates();
-        else { setUpdatesButton(false); showToast("Update checks need the desktop app.", "warn"); }
-    });
 
     // Manual Ping
     const btnPing = document.getElementById("btnManualPing");

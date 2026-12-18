@@ -165,7 +165,7 @@ Desktop app = Electron shell + a local PowerShell engine. Everything runs on the
 - **Startup warm-up.** The first system audit (~2.2 s) and network audit (~1.0 s) are paid while the splash is on screen, before the listener accepts traffic, so the first real request is fast and cannot time out.
 - **Elevation without duplicate prompts.** The installer ships a `requireAdministrator` manifest; portable and dev runs re-prompt via UAC, and the process holds the single-instance lock until the elevated copy is on its way so a burst of launches cannot each spawn its own UAC prompt.
 - **Single instance.** Spam-clicking the exe focuses the existing window instead of opening another.
-- **Auto-update.** `electron-updater` against GitHub Releases (`latest.yml` + installer + blockmap), checked once on launch plus a manual "Check for Updates" button.
+- **Auto-update.** `electron-updater` checks GitHub Releases (`latest.yml` + installer + blockmap) on launch and through **Check for Updates**. The header shows download progress and offers **Restart to install** when the update is ready.
 - **Dev hot reload.** Edits under `public/` hot-reload while the app is running in dev.
 - **Browser fallback.** `start.bat` prefers the installed app, then `dist\win-unpacked`, then the portable exe. With none present it runs the backend directly and opens the UI in the browser (Brave app-mode when available), self-elevating first.
 

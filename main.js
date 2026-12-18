@@ -8,6 +8,8 @@ let updater = null;
 try { updater = require('electron-updater').autoUpdater; } catch (_) { updater = null; }
 let updateBusy = false;
 let updateCheckedOnce = false;
+let downloadedUpdateVersion = null;
+let updateInstallRequested = false;
 
 let mainWindow = null;
 let splashWindow = null;
@@ -443,10 +445,10 @@ function killBackend() {
 }
 
 // ─── Auto-Update (GitHub Releases — no more manual Setup downloads) ───
-function updaterNotify(status, message) {
+function updaterNotify(status, message, percent) {
     try {
         if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('updater-status', { status, message });
+            mainWindow.webContents.send('updater-status', { status, message, percent });
         }
     } catch (_) {}
     console.log('[Updater]', status, message || '');
@@ -475,6 +477,17 @@ function withManualUpdateHint(message) {
 function notifyUpdateFailure(e) {
     const raw = (e && e.message) || 'Update check failed.';
     updaterNotify('error', updateStage === 'check-manual' ? withManualUpdateHint(raw) : raw);
+}
+
+function installDownloadedUpdate() {
+    if (!downloadedUpdateVersion || updateInstallRequested || appQuitting) return;
+    updateInstallRequested = true;
+    try {
+        updater.quitAndInstall();
+    } catch (e) {
+        updateInstallRequested = false;
+        notifyUpdateFailure(e);
+    }
 }
 
 // Automatic checks used to be strictly one-shot: updateCheckedOnce was set
@@ -512,6 +525,10 @@ function scheduleUpdateRetry() {
 }
 
 function runUpdateCheck(manual) {
+    if (downloadedUpdateVersion) {
+        if (manual) updaterNotify('downloaded', `Update v${downloadedUpdateVersion} ready.`);
+        return;
+    }
     if (!updater) {
         if (manual) updaterNotify('error', 'Updater not available in this build.');
         return;
@@ -567,10 +584,12 @@ function initAutoUpdate() {
     updater.on('update-available', (info) => { updateStage = 'download'; updaterNotify('available', `Update v${info.version} found — downloading…`); });
     updater.on('update-not-available', () => { updateBusy = false; updaterNotify('idle', 'Already on the latest version.'); });
     updater.on('download-progress', (p) => {
-        updaterNotify('progress', `Downloading update… ${Math.round(p.percent)}%`);
+        const percent = Math.round(p.percent);
+        updaterNotify('progress', `Downloading update… ${percent}%`, percent);
     });
     updater.on('update-downloaded', (info) => {
         updateBusy = false;
+        downloadedUpdateVersion = info.version;
         updaterNotify('downloaded', `Update v${info.version} ready.`);
         try {
             dialog.showMessageBox(mainWindow, {
@@ -581,12 +600,13 @@ function initAutoUpdate() {
                 message: `Windows Tweaks v${info.version} downloaded.`,
                 detail: 'Restart the app to install the update.',
             }).then((r) => {
-                if (r.response === 0) { try { updater.quitAndInstall(); } catch (_) {} }
+                if (r.response === 0) installDownloadedUpdate();
             }).catch(() => {});
         } catch (_) {}
     });
     updater.on('error', (e) => {
         updateBusy = false;
+        updateInstallRequested = false;
         notifyUpdateFailure(e);
         // The promise rejection and this event both fire for a failed check;
         // scheduling is idempotent while a retry is pending.
@@ -636,6 +656,9 @@ ipcMain.on('open-external', (event, url) => {
     } catch (_) {}
 });
 ipcMain.on('check-updates', () => checkForUpdates(true));
+ipcMain.on('install-update', (event) => {
+    if (event.sender === mainWindow?.webContents) installDownloadedUpdate();
+});
 
 // ─── App Lifecycle ───
 // Single instance: a second launch just focuses the running app instead of

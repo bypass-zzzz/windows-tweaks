@@ -9,9 +9,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     isAdmin: () => ipcRenderer.invoke('get-is-admin'),
     openExternal: (url) => ipcRenderer.send('open-external', url),
     checkUpdates: () => ipcRenderer.send('check-updates'),
+    installUpdate: () => ipcRenderer.send('install-update'),
     onUpdater: (cb) => {
         ipcRenderer.on('updater-status', (_event, data) => {
-            try { cb(data.status, data.message); } catch (_) {}
+            try { cb(data.status, data.message, data.percent); } catch (_) {}
         });
     },
     // Backend lifecycle (main.js restarts the PowerShell backend after a crash).

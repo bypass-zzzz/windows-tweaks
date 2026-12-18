@@ -438,6 +438,37 @@ async function main() {
     await flush();
     Check('no re-check follows a download failure', b.updateCalls === 1, 'calls=' + b.updateCalls);
 
+    Section('auto-update: a downloaded update can be installed after choosing Later');
+    b = loadApp();
+    let installs = 0;
+    b.updater.quitAndInstall = () => { installs++; };
+    b.updater.checkForUpdates = () => {
+        b.updateCalls++;
+        b.updater.emit('update-available', { version: '9.9.9' });
+        b.updater.emit('download-progress', { percent: 42.4 });
+        b.updater.emit('update-downloaded', { version: '9.9.9' });
+        return Promise.resolve();
+    };
+    await bringUp(b, TOKEN_OLD);
+    b.clock.advance(10000);
+    await flush();
+    const sender = b.windows.at(-1).webContents;
+    b.ipcOn['install-update']({ sender });
+    Check('install is ignored before an update is ready', installs === 0);
+    b.ipcOn['check-updates']();
+    await flush();
+    Check('progress includes the numeric percentage',
+        b.channelOf('updater-status').some(s => s.status === 'progress' && s.percent === 42));
+    Check('choosing Later leaves the update ready without restarting',
+        installs === 0 && b.channelOf('updater-status').at(-1)?.status === 'downloaded');
+    b.ipcOn['check-updates']();
+    Check('the ready update is retained without checking again', b.updateCalls === 1);
+    b.ipcOn['install-update']({ sender: {} });
+    Check('install requests from other windows are ignored', installs === 0);
+    b.ipcOn['install-update']({ sender });
+    b.ipcOn['install-update']({ sender });
+    Check('Restart to install starts the installer once', installs === 1);
+
     // ── 8. A backend on the fallback port is announced with THAT port ───────
     // The renderer re-resolves its base URL from the announced port, so a wrong
     // port here would strand the UI on a dead socket after a recovery.
