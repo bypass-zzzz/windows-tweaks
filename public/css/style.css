@@ -690,3 +690,16 @@ dialog p, .dialog-footer span { color: var(--text-secondary); font-size: 13px; }
     .toast--out { animation: fadeOut .18s linear forwards !important; }
     @keyframes fadeOut { to { opacity: 0; } }
 }
+
+/* General tweaks: collapsible categories and grouped switches */
+summary.adv-group-title { cursor: pointer; list-style: none; margin-bottom: 0; padding: 8px 0; }
+summary.adv-group-title::-webkit-details-marker { display: none; }
+summary.adv-group-title::before { content: "\203A"; width: 10px; font-size: 1.2rem; line-height: 1; transition: transform 0.15s; }
+details[open] > summary.adv-group-title::before { transform: rotate(90deg); }
+summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 6px; }
+.tweak-bundle { flex-wrap: wrap; }
+.tweak-bundle > .tweak-left { flex: 1 1 0; min-width: 0; }
+.bundle-parts { flex: 1 0 100%; margin-top: 8px; font-size: 13px; }
+.bundle-parts > summary { cursor: pointer; width: fit-content; color: var(--text-secondary); }
+.bundle-parts > .tweak-list { margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) { summary.adv-group-title::before { transition: none; } }

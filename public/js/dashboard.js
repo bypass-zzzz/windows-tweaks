@@ -185,6 +185,7 @@ function showSearchResults() {
         id: t.id, label: t.label, group: t.category, detail: t.desc,
         tab: t.perf ? 'tab-advanced' : t.category === 'Network' ? 'tab-network' : 'tab-routing'
     }));
+    if (items.length) items.unshift(...CATALOG_BUNDLES.map(b => ({ id: b.id, label: b.label, group: b.category, detail: b.desc, tab: 'tab-routing' })));
     for (const input of document.querySelectorAll('#tab-system [data-tweak], #tab-network [data-tweak]')) {
         if (!items.some(item => item.id === input.dataset.tweak)) {
             items.push({ id: input.dataset.tweak, label: tweakName(input.dataset.tweak), group: 'Quick setting', tab: input.closest('.tab-pane').id });
@@ -203,8 +204,9 @@ function showSearchResults() {
             byId('findDialog').close();
             for (const id of ['catalogSearch','advSearch','networkSearch','categoryFilter','stateFilter']) byId(id).value = '';
             openTab(item.tab);
-            const control = byId(item.tab).querySelector('[data-tweak="' + CSS.escape(item.id) + '"], [data-enum-tweak="' + CSS.escape(item.id) + '"]');
+            const control = byId(item.tab).querySelector('[data-tweak="' + CSS.escape(item.id) + '"], [data-enum-tweak="' + CSS.escape(item.id) + '"], [data-bundle="' + CSS.escape(item.id) + '"]');
             if (control) {
+                for (let box = control.closest('details'); box; box = box.parentElement.closest('details')) box.open = true;
                 control.closest('.tweak-item')?.scrollIntoView({ block: 'center' });
                 control.focus({ preventScroll: true });
             }
