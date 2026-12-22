@@ -750,7 +750,7 @@ function renderQuickAudit(tweaks) {
                 </div>
                 <div class="tweak-desc" style="font-size:0.7rem;">${item.desc}</div>
             </div>
-            <label class="switch" title="ON = optimized, OFF = Windows default">
+            <label class="switch">
                 <input type="checkbox" aria-label="${item.label}" data-tweak="${item.id}" ${item.active ? 'checked' : ''}>
                 <span class="slider"></span>
             </label>
@@ -759,7 +759,7 @@ function renderQuickAudit(tweaks) {
 }
 
 // -----------------------------------------------------------------------------
-// TOGGLE SWITCHES — live system state, flippable both ways (ON = optimized)
+// TOGGLE SWITCHES — live system state, flippable both ways
 // -----------------------------------------------------------------------------
 let lastTweaks = null;
 let lastTcp = null;
@@ -826,18 +826,15 @@ function tweakState(id) {
 // 2 Idle). Treating -1 as "unset" made High unreachable - selecting it deleted
 // the value - and the dropdown then had to label 2 as "High", which Windows reads
 // as Idle. Values are therefore compared as STRINGS throughout, and 0 is kept
-// distinct: SystemResponsiveness = 0 is the recommended "Off".
+// distinct from "no value".
 const UNSET = "unset";
 function enumControlHtml(t) {
     const cur = (t.value === null || t.value === undefined) ? UNSET : String(t.value);
     const list = t.options || [];
     // A <select> with no matching option renders its FIRST option as selected, so a
     // registry value that is not one of the presets was displayed as though it were
-    // the first preset. System Responsiveness is the live case: Windows ships 10 on
-    // x64, the presets are Off (0) / On (1) / unset, so the row read "Off
-    // (recommended)" while the registry held 10. The app can only ever write a
-    // preset, so a non-preset value is Windows' own and saying so is the honest
-    // thing - it is also the difference between "did my choice apply?" and a wrong
+    // the first preset. The app can only ever write a preset,
+    // so a non-preset value is Windows' own and saying so is the honest thing - it is also the difference between "did my choice apply?" and a wrong
     // answer either way.
     const matches = list.some(o => String(o.v) === cur);
     const extra = matches ? "" : (cur === UNSET
@@ -910,6 +907,7 @@ function syncSwitches() {
 
         el.checked = tweakState(el.getAttribute('data-tweak'));
     });
+    syncBundles();
 }
 
 // Human-readable name for a tweak. Tweak labels are imperative ("Disable X",
@@ -1097,6 +1095,49 @@ function isCloudDependent(t) {
     return cloudReason(t) !== null;
 }
 
+// One switch or dropdown row.
+function catalogRowHtml(t) {
+    return `<div class="tweak-item${t.advanced ? ' is-advanced' : ''}">
+                        <div class="tweak-left">
+                            <div class="tweak-name">${escapeHtml(t.label)}${t.advanced ? ' <span class="badge badge-warning" title="Real performance effect - read the guidance, some trade security or battery">PERF</span>' : ''}${isCloudDependent(t) ? ` <span class="badge badge-neutral" title="${escapeHtml(cloudReason(t))}">cloud</span>` : ''}${t.reboot ? ' <span class="badge badge-neutral" title="Needs reboot">↻</span>' : ''}${t.needsVerify ? ' <span class="badge badge-danger" title="Registry value not independently verified">unverified</span>' : ''}</div>
+                            <div class="tweak-desc">${escapeHtml(t.desc)}</div>
+                            ${t.caution ? `<div class="tweak-caution"><span class="tweak-caution-tag">${t.advanced ? 'Before you enable' : 'Note'}</span> ${escapeHtml(t.caution)}</div>` : ''}
+                        </div>
+                        ${t.type === "enum" ? enumControlHtml(t) : `<label class="switch">
+                            <input type="checkbox" aria-label="${escapeHtml(t.label)}" data-tweak="${escapeHtml(t.id)}" ${t.active ? 'checked' : ''}>
+                            <span class="slider"></span>
+                        </label>`}
+                    </div>`;
+}
+
+// Settings that belong to a bundle render inside one card, at the position of the
+// bundle's first member. Search and filters narrow the members, never the switch.
+function renderCatalogRows(items) {
+    const drawn = new Set();
+    return items.map(t => {
+        if (!t.bundle) return catalogRowHtml(t);
+        if (drawn.has(t.bundle)) return "";
+        drawn.add(t.bundle);
+        const b = CATALOG_BUNDLES.find(x => x.id === t.bundle);
+        return `
+        <div class="tweak-item tweak-bundle">
+            <div class="tweak-left">
+                <div class="tweak-name">${escapeHtml(b.label)}</div>
+                <div class="tweak-desc">${escapeHtml(b.desc)}</div>
+                ${b.caution ? `<div class="tweak-caution"><span class="tweak-caution-tag">Note</span> ${escapeHtml(b.caution)}</div>` : ""}
+            </div>
+            <label class="switch">
+                <input type="checkbox" aria-label="${escapeHtml(b.label)}" data-bundle="${b.id}">
+                <span class="slider"></span>
+            </label>
+            <details class="bundle-parts" data-open-key="bundle:${b.id}"${catalogOpen.has("bundle:" + b.id) ? " open" : ""}>
+                <summary>Choose one by one (<span data-bundle-count="${b.id}"></span>)</summary>
+                <div class="tweak-list">${items.filter(x => x.bundle === b.id).map(catalogRowHtml).join("")}</div>
+            </details>
+        </div>`;
+    }).join("");
+}
+
 function renderCatalog() {
     const search = { advGroups: "advSearch", networkGroups: "networkSearch", gamingGroups: "catalogSearch" };
     const q = byId(search[catalogHostId]).value.trim().toLowerCase();
@@ -1132,7 +1173,7 @@ function renderCatalog() {
         return;
     }
 
-    const order = ["Gaming", "Network", "Browser", "Privacy", "Notifications", "Explorer", "Interface", "System", "Updates", "AI Features"];
+    const order = ["Gaming", "Network", "Browser", "Privacy", "Notifications", "Explorer", "Interface", "System", "Updates", "AI Features", RARE_CATEGORY];
     if (catalogHostId === "gamingGroups") {
         const category = byId("categoryFilter").value;
         const state = byId("stateFilter").value;
@@ -1155,7 +1196,8 @@ function renderCatalog() {
             (t.desc || "").toLowerCase().includes(q) ||
             (t.caution || "").toLowerCase().includes(q) ||
             (t.id || "").toLowerCase().includes(q) ||
-            (t.category || "").toLowerCase().includes(q)
+            (t.category || "").toLowerCase().includes(q) ||
+            bundleLabel(t.bundle).toLowerCase().includes(q)
         );
         if (matchesQuery) {
             totalMatching++;
@@ -1199,28 +1241,17 @@ function renderCatalog() {
                 <div style="font-size:0.78rem;">Clear a filter or try another search.</div>
             </div>`;
     } else {
-        // Counted once per category rather than three times inline in the template.
-        const cloudCountFor = c => groups[c].reduce(
-            (n, t) => n + (isCloudDependent(t) ? 1 : 0), 0);
+        const collapsible = catalogHostId === "gamingGroups";
+        const narrowed = collapsible && catalogNarrowed();
 
         const groupsHtml = renderOrder.map(c => `
-            <div class="adv-group">
-                <div class="adv-group-title">${escapeHtml(c)} <span class="adv-group-n">${groups[c].length}</span>${cloudCountFor(c) ? ` <span class="badge badge-neutral" title="${cloudCountFor(c)} of these ${groups[c].length} run against a cloud service">${cloudCountFor(c)} cloud-backed</span>` : ''}</div>
+            <${collapsible ? `details data-open-key="${escapeHtml(c)}"${narrowed || catalogOpen.has(c) ? " open" : ""}` : "div"} class="adv-group">
+                <${collapsible ? "summary" : "div"} class="adv-group-title">${escapeHtml(c)} <span class="adv-group-n">${collapsible ? `<span data-category-count="${escapeHtml(c)}"></span>` : groups[c].length}</span></${collapsible ? "summary" : "div"}>
+                ${c === "Explorer" ? `<p class="tweak-desc">Reopen Explorer or sign out if a change does not show up.</p>` : ""}
                 <div class="tweak-list">
-                ${groups[c].map(t => `
-                    <div class="tweak-item${t.advanced ? ' is-advanced' : ''}">
-                        <div class="tweak-left">
-                            <div class="tweak-name">${escapeHtml(t.label)}${t.advanced ? ' <span class="badge badge-warning" title="Real performance effect - read the guidance, some trade security or battery">PERF</span>' : ''}${isCloudDependent(t) ? ` <span class="badge badge-neutral" title="${escapeHtml(cloudReason(t))}">cloud</span>` : ''}${t.reboot ? ' <span class="badge badge-neutral" title="Needs reboot">↻</span>' : ''}${t.needsVerify ? ' <span class="badge badge-danger" title="Registry value not independently verified">unverified</span>' : ''}</div>
-                            <div class="tweak-desc">${escapeHtml(t.desc)}</div>
-                            ${t.caution ? `<div class="tweak-caution"><span class="tweak-caution-tag">${t.advanced ? 'Before you enable' : 'Note'}</span> ${escapeHtml(t.caution)}</div>` : ''}
-                        </div>
-                        ${t.type === "enum" ? enumControlHtml(t) : `<label class="switch" title="ON = optimized, OFF = Windows default">
-                            <input type="checkbox" aria-label="${escapeHtml(t.label)}" data-tweak="${escapeHtml(t.id)}" ${t.active ? 'checked' : ''}>
-                            <span class="slider"></span>
-                        </label>`}
-                    </div>`).join("")}
+                ${renderCatalogRows(groups[c])}
                 </div>
-            </div>`).join("");
+            </${collapsible ? "details" : "div"}>`).join("");
 
         const uncategorisedHtml = uncategorised.length ? `
             <div class="adv-group">
@@ -1233,7 +1264,7 @@ function renderCatalog() {
                             <div class="tweak-name">${escapeHtml(t.label)} <span class="badge badge-danger">no category</span></div>
                             <div class="tweak-desc">${escapeHtml(t.desc || "")}</div>
                         </div>
-                        ${t.type === "enum" ? enumControlHtml(t) : `<label class="switch" title="ON = optimized, OFF = Windows default">
+                        ${t.type === "enum" ? enumControlHtml(t) : `<label class="switch">
                             <input type="checkbox" aria-label="${escapeHtml(t.label)}" data-tweak="${escapeHtml(t.id)}" ${t.active ? 'checked' : ''}>
                             <span class="slider"></span>
                         </label>`}
@@ -1242,6 +1273,7 @@ function renderCatalog() {
             </div>` : "";
 
         host.innerHTML = groupsHtml + uncategorisedHtml;
+        if (countEl && collapsible && !q) countEl.textContent = host.querySelectorAll(".adv-group > .tweak-list > .tweak-item").length;
     }
     syncSwitches();
 }
@@ -1250,11 +1282,12 @@ async function fetchCatalog() {
     try {
         const res = await fetch(`${API_BASE}/api/tweak/catalog`);
         if (!res.ok) return;
-        cachedCatalogList = await res.json();
+        cachedCatalogList = applyCatalogLayout(await res.json());
         const filter = byId('categoryFilter');
         const previousCategory = filter.value;
         const categories = cachedCatalogList.filter(t => !t.perf && t.category !== 'Network').map(t => t.category);
-        filter.replaceChildren(new Option('All categories', ''), ...Array.from(new Set(categories)).sort().map(name => new Option(name, name)));
+        const byName = (a, b) => (a === RARE_CATEGORY) - (b === RARE_CATEGORY) || a.localeCompare(b);
+        filter.replaceChildren(new Option('All categories', ''), ...Array.from(new Set(categories)).sort(byName).map(name => new Option(name, name)));
         filter.value = previousCategory;
         for (const item of cachedCatalogList) lastCatalog[item.id] = item.active;
         if (byId('findDialog').open) showSearchResults();
@@ -1264,24 +1297,20 @@ async function fetchCatalog() {
     }
 }
 
-// The services table column is headed "Off" and the switch reads
-// "ON = disabled (optimized), OFF = running". So the user turning the switch ON is
-// turning the service OFF. The toast used to answer that action with
-// "Disabling <name>" — the same action in the opposite voice, which is what the
-// human reported as "the card says disable X and the toast says enabling X".
-// Speak the same language as the control instead.
-async function setService(name, optimize) {
-    showToast(`Turning ${optimize ? 'off' : 'on'} ${name}...`, "info");
+// On = the service can run, Off = stopped and disabled. The API still speaks in
+// terms of "optimized" (= disabled), so the flag is inverted once, here.
+async function setService(name, on) {
+    showToast(`Turning ${on ? 'on' : 'off'} ${name}...`, "info");
     try {
         const res = await fetch(`${API_BASE}/api/services/set`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, optimized: optimize })
+            body: JSON.stringify({ name, optimized: !on })
         });
         const data = await res.json();
         if (data.success) {
-            appendLog(`[OK] Service '${name}' ${optimize ? 'stopped and disabled' : 'restored to automatic and started'}.`, "ok");
-            showToast(`${name} turned ${optimize ? 'off' : 'on'}`, "success");
+            appendLog(`[OK] Service '${name}' ${on ? 'turned on' : 'stopped and turned off'}.`, "ok");
+            showToast(`${name} turned ${on ? 'on' : 'off'}`, "success");
             fetchServices();
         } else {
             appendLog(`[ERR] ${data.error || 'service change failed'}`, "err");
@@ -1290,6 +1319,8 @@ async function setService(name, optimize) {
         }
     } catch (e) {
         appendLog(`[ERR] Service ${name} failed: ${e.message}`, "err");
+        showToast(`Service change failed: ${e.message}`, "error");
+        renderServiceGroups();
     }
 }
 
@@ -1516,6 +1547,8 @@ function bindEvents() {
                 setEnumTweak(t.getAttribute("data-enum-tweak"), t.value);
             } else if (t && t.matches && t.matches('input[data-tweak]')) {
                 setTweak(t.getAttribute("data-tweak"), t.checked);
+            } else if (t && t.matches && t.matches('input[data-bundle]')) {
+                setBundle(t.dataset.bundle, t.checked);
             } else if (t && t.matches && t.matches('input[data-service]')) {
                 setService(t.getAttribute("data-service"), t.checked);
             } else if (t && t.matches && t.matches('input[data-task]')) {
@@ -1526,6 +1559,13 @@ function bindEvents() {
             }
         });
     }
+
+    // Remember which categories and bundles are open. "toggle" does not bubble.
+    byId("gamingGroups").addEventListener("toggle", e => {
+        const key = e.target.dataset.openKey;
+        if (!key || !e.target.isConnected || catalogNarrowed()) return;
+        if (e.target.open) catalogOpen.add(key); else catalogOpen.delete(key);
+    }, true);
 
     // Restore Point
     const btnRestore = document.getElementById("btnCreateRestore");
@@ -1895,8 +1935,8 @@ function renderServiceGroups() {
                 <span class="adv-group-n">${items.length}</span>
                 ${canBulk
                     ? `<span style="display:inline-flex; gap:6px;">
-                        <button class="btn btn-primary btn-sm" data-group-bulk="${escapeHtml(g.id)}" data-bulk-restore="0" ${allOff ? "disabled" : ""}>Disable all</button>
-                        <button class="btn btn-secondary btn-sm" data-group-bulk="${escapeHtml(g.id)}" data-bulk-restore="1" ${noneOff ? "disabled" : ""}>Restore all</button>
+                        <button class="btn btn-primary btn-sm" data-group-bulk="${escapeHtml(g.id)}" data-bulk-restore="0" ${allOff ? "disabled" : ""}>Turn all off</button>
+                        <button class="btn btn-secondary btn-sm" data-group-bulk="${escapeHtml(g.id)}" data-bulk-restore="1" ${noneOff ? "disabled" : ""}>Restore defaults</button>
                     </span>`
                     : `<span class="badge badge-neutral" title="No bulk action for this group">no bulk action</span>`}
             </div>
@@ -1915,8 +1955,8 @@ function renderServiceGroups() {
                         <div class="tweak-desc">${escapeHtml(s.displayName || "")}</div>
                         ${s.description ? `<div class="tweak-desc" style="opacity:0.75;">${escapeHtml(s.description)}</div>` : ""}
                     </div>
-                    <label class="switch" title="ON = disabled (optimized), OFF = running">
-                        <input type="checkbox" data-service="${escapeHtml(s.name)}" ${s.isOptimized ? "checked" : ""}>
+                    <label class="switch">
+                        <input type="checkbox" aria-label="${escapeHtml(s.displayName || s.name)}" data-service="${escapeHtml(s.name)}" ${s.isOptimized ? "" : "checked"}>
                         <span class="slider"></span>
                     </label>
                 </div>`).join("")}
@@ -1940,7 +1980,7 @@ async function bulkServiceGroup(groupId, restore) {
     btns.forEach(b => { b.disabled = true; });
     const g = cachedServices.find(s => s.group === groupId);
     const title = g ? g.groupTitle : groupId;
-    showToast(restore ? `Restoring ${title}…` : `Disabling ${title}…`, "info");
+    showToast(restore ? `Restoring ${title}…` : `Turning off ${title}…`, "info");
     try {
         const res = await fetch(`${API_BASE}/api/services/group`, {
             method: "POST",
@@ -1949,8 +1989,8 @@ async function bulkServiceGroup(groupId, restore) {
         });
         const data = await res.json();
         if (data.success) {
-            appendLog(`[OK] ${title}: ${data.changed} service(s) ${restore ? "restored" : "disabled"}.`, "ok");
-            showToast(`${data.changed} service(s) ${restore ? "restored" : "disabled"}`, "success");
+            appendLog(`[OK] ${title}: ${data.changed} service(s) ${restore ? "restored to default" : "turned off"}.`, "ok");
+            showToast(`${data.changed} service(s) ${restore ? "restored to default" : "turned off"}`, "success");
         } else {
             // The server reports per-service failures as strings in `failed`, not as a
             // single `error` field, so falling back to data.error alone showed
@@ -1998,11 +2038,11 @@ async function fetchTasks() {
         tbody.innerHTML = list.map(t => `
             <tr>
                 <td><strong>${t.displayName}</strong><br><span style="font-size:0.68rem; color:var(--text-muted); font-family:var(--font-mono);">${t.path}</span></td>
-                <td><span class="badge ${t.state === 'Disabled' || t.state === 'NotFound' ? 'badge-active' : 'badge-neutral'}">${t.state.toUpperCase()}</span></td>
+                <td><span class="badge ${t.state === 'Disabled' || t.state === 'NotFound' ? 'badge-neutral' : 'badge-active'}">${t.state === 'NotFound' ? 'NOT ON THIS PC' : t.state.toUpperCase()}</span></td>
                 <td><span class="badge ${t.impact === 'High' ? 'badge-warning' : 'badge-neutral'}">${t.impact}</span></td>
                 <td>
-                    <label class="switch switch-sm" title="ON = disabled (optimized), OFF = enabled">
-                        <input type="checkbox" data-task="${t.path}" ${t.isOptimized ? 'checked' : ''}>
+                    <label class="switch switch-sm">
+                        <input type="checkbox" aria-label="${escapeHtml(t.displayName)}" data-task="${t.path}" ${t.isOptimized ? '' : 'checked'} ${t.state === 'NotFound' ? 'disabled' : ''}>
                         <span class="slider"></span>
                     </label>
                 </td>
@@ -2013,11 +2053,8 @@ async function fetchTasks() {
     }
 }
 
-// Same defect as setService, and this is very likely the exact string the human
-// saw: the tasks table column is headed "Off", the switch reads
-// "ON = disabled (optimized), OFF = enabled", and the old toast answered a
-// false->true change with "Enabling scheduled task...".
-async function setTask(path, disabled) {
+async function setTask(path, on) {
+    const disabled = !on;
     showToast(`Turning scheduled task ${disabled ? 'off' : 'on'}...`, "info");
     try {
         const res = await fetch(`${API_BASE}/api/tasks/set`, {
@@ -2037,6 +2074,8 @@ async function setTask(path, disabled) {
         }
     } catch (e) {
         appendLog(`[ERR] Task change failed: ${e.message}`, "err");
+        showToast(`Task change failed: ${e.message}`, "error");
+        fetchTasks();
     }
 }
 

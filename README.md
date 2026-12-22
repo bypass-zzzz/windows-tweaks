@@ -59,6 +59,7 @@ Review sign-in entries sorted by the current working sets of apps with matching 
 
 Every service on the machine (270-plus on a typical install), grouped into a spectrum from "obvious background consumer junk" to "things Windows cannot boot without": Telemetry, Windows Update, Xbox and gaming, consumer bloatware, cloud integration, printing/media, search and indexing, Bluetooth and device discovery, vendor/driver services, security, networking, and Windows core.
 
+- A switch that is **on** means Windows can run the service. **Off** means it is stopped and stays off. Scheduled tasks work the same way.
 - Start type and live status are read from the **Service Control Manager**, never assumed.
 - Only the groups it is safe to bulk-disable offer a bulk button, and even then each write is gated by a per-service allow-list of vetted services.
 - **Vendor, Security, Networking and Core groups are read-only** - the note on each explains why (vendor services belong to your drivers; core services keep the machine bootable).
@@ -68,11 +69,13 @@ Every service on the machine (270-plus on a typical install), grouped into a spe
 
 Review warnings before changing advanced settings. Some affect security, battery life or stability. A successful read-back confirms the configured value. Support and performance effects depend on the Windows edition, hardware, drivers and policy.
 
-Entries that need a reboot are marked. The catalog includes dropdown-style tweaks (currently 7) such as the SysMain mode and the MMCSS scheduling categories, which read a single named value and render "Windows default" honestly when the value has never been written - because 0 is often a real, deliberate choice and must not collapse into "unset".
+Entries that need a reboot are marked. The catalog includes dropdown-style tweaks (currently 6) such as the SysMain mode and the MMCSS scheduling categories, which read a single named value and render "Windows default" honestly when the value has never been written - because 0 is often a real, deliberate choice and must not collapse into "unset".
 
 ### 8. General Tweaks
 
-Filter by category or current state.
+Categories start collapsed and show how many settings each holds and how many are in use. Search, or filter by category or current state.
+
+Settings that do one job together share one switch, such as **Turn off Windows ads and suggestions**, with each part still available under "Choose one by one". Niche, cosmetic and outdated settings sit in **Rarely needed** at the bottom. The grouping lives in `public/js/catalog-layout.js` and does not change what any setting writes.
 
 - **Browser** covers Edge startup boost, background mode, sleeping tabs and sidebar features.
 - **Explorer** covers Home, previews, navigation and compact layout.
@@ -186,7 +189,7 @@ The repo carries the harnesses that were used to prove the app's behavior, so fu
 
 | Tool | What it proves |
 |---|---|
-| `tools/test-profiles.ps1` | Tests every profile item (preview, backups, retry, exact undo, newer values kept, 3.2.0 backups) plus 148 catalog toggles in temporary HKCU keys, with powercfg replaced by a stand-in. |
+| `tools/test-profiles.ps1` | Tests every profile item (preview, backups, retry, exact undo, newer values kept, 3.2.0 backups) plus 149 catalog toggles in temporary HKCU keys, with powercfg replaced by a stand-in. |
 | `tools/test-endpoints-dryrun.ps1` | Exercises the endpoint surface in dry-run mode, including 74 checks on this build. |
 | `tools/test-list-truth.ps1` | Compares services, scheduled tasks and startup entries with independent readings after verifying dry-run mode. |
 | `tools/test-dryrun-guard.ps1` | Checks that mutating cmdlets without WhatIf support have a matching guard. |

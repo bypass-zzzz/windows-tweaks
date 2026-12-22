@@ -325,7 +325,7 @@
                                 <div class="tweak-name">Disable Nagle's Algorithm (TCPNoDelay)</div>
                                 <div class="tweak-desc">Transmits packets immediately without waiting for TCP ACK bundling. Drops network hitching in games.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="tcpNoDelay"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="tcpNoDelay"><span class="slider"></span></label>
                         </div>
 
                         <!-- TcpAckFrequency -->
@@ -334,7 +334,7 @@
                                 <div class="tweak-name">Disable Delayed ACKs (TcpAckFrequency = 1)</div>
                                 <div class="tweak-desc">Request more frequent TCP acknowledgments. This can increase traffic and has no effect on UDP game packets.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="tcpAckFreq"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="tcpAckFreq"><span class="slider"></span></label>
                         </div>
 
                         <!-- NetworkThrottlingIndex -->
@@ -343,7 +343,7 @@
                                 <div class="tweak-name">Disable Windows Network Throttling</div>
                                 <div class="tweak-desc">Removes 10-packet throttling limit on multimedia & gaming connections (NetworkThrottlingIndex = 0xFFFFFFFF).</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="netThrottle"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="netThrottle"><span class="slider"></span></label>
                         </div>
                     </div>
 
@@ -354,7 +354,7 @@
                                 <div class="tweak-name">Receive Side Scaling (RSS)</div>
                                 <div class="tweak-desc">Spreads network processing across CPU threads. Windows already enables RSS by default, so this only makes sure it is on - and turning it OFF now restores that default instead of disabling it. It does not set FastOpen.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="rss"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="rss"><span class="slider"></span></label>
                         </div>
 
                         <!-- Hardware Checksum Offload -->
@@ -380,7 +380,7 @@
                                 <div class="tweak-name">Remove QoS Reserved Bandwidth</div>
                                 <div class="tweak-desc">Stops Windows reserving 20% of bandwidth for QoS (NonBestEffortLimit = 0).</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="qosLimit"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="qosLimit"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -388,7 +388,7 @@
                                 <div class="tweak-name">Expand Ephemeral Ports + Fast Recycle</div>
                                 <div class="tweak-desc">65534 max user ports and 30s TIME_WAIT for high-connection games.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="tcpPorts"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="tcpPorts"><span class="slider"></span></label>
                         </div>
                     </div>
                 </div>
@@ -433,7 +433,7 @@
                                 <div class="tweak-name">Hardware-Accelerated GPU Scheduling (HAGS)</div>
                                 <div class="tweak-desc">GPU manages its own VRAM and scheduling directly without Windows kernel mediation. Decreases input lag.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="hags"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="hags"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -441,7 +441,7 @@
                                 <div class="tweak-name">Windows 11 Windowed Game Flip Optimizations</div>
                                 <div class="tweak-desc">Low-latency Modern Flip Model on borderless/windowed games. Windows enables this by default — OFF explicitly disables it.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="gameOpt"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="gameOpt"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -449,7 +449,7 @@
                                 <div class="tweak-name">Disable GameDVR & Background Recording</div>
                                 <div class="tweak-desc">Completely disables Xbox background game recording service, freeing 5-15% GPU/CPU overhead.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="gameDvr"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="gameDvr"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -478,7 +478,7 @@
                                 <div class="tweak-name">Disable dynamic ticks (advanced)</div>
                                 <div class="tweak-desc">Change how idle timer ticks are handled. Intended for troubleshooting. Can increase power use.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="dynamicTick"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="dynamicTick"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -486,7 +486,7 @@
                                 <div class="tweak-name">Force the platform tick (advanced)</div>
                                 <div class="tweak-desc">Force a platform timer for clock ticks. Use for diagnostics only. Restart required.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="platformTick"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="platformTick"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -494,7 +494,7 @@
                                 <div class="tweak-name">Lock Windows Kernel in RAM (DisablePagingExecutive)</div>
                                 <div class="tweak-desc">Keep more kernel code resident in memory. This reduces available RAM and may hurt performance under memory pressure.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="kernelRamLock"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="kernelRamLock"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -503,7 +503,7 @@
                                 <div class="tweak-desc">Applies the Hybrid Low Latency plan and disables USB selective sleep. It differs from Ultimate Performance in 35 power settings, and the ones that matter keep the CPU out of its idle states and out of boost ramp-down, so it stays at full clock instead of dropping between frames. Costs higher idle heat and fan noise.</div>
                                 <div class="laptop-warning">Not recommended for laptops with bad cooling</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="powerPlan"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="powerPlan"><span class="slider"></span></label>
                         </div>
                     </div>
                 </div>
@@ -516,7 +516,6 @@
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                         Windows Gaming & Responsiveness
                     </div>
-                    <span class="badge badge-neutral">ON = optimized</span>
                 </div>
 
                 <div class="grid-cols-2">
@@ -526,7 +525,7 @@
                                 <div class="tweak-name">Windows Game Mode</div>
                                 <div class="tweak-desc">Prioritizes game threads and stabilizes frame pacing. Windows enables this by default — OFF explicitly disables it.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="gameMode"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="gameMode"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -534,7 +533,7 @@
                                 <div class="tweak-name">Disable Window Transparency</div>
                                 <div class="tweak-desc">Turns off acrylic blur compositing to free GPU cycles for games.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="transparency"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="transparency"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -542,7 +541,7 @@
                                 <div class="tweak-name">Instant Menus (MenuShowDelay = 0)</div>
                                 <div class="tweak-desc">Removes the 400ms menu fade delay across the Windows shell.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="menuDelay"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="menuDelay"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -550,7 +549,7 @@
                                 <div class="tweak-name">Raw Mouse Input (No Pointer Acceleration)</div>
                                 <div class="tweak-desc">Disables Enhance Pointer Precision for true 1:1 aim in shooters.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="mousePrecision"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="mousePrecision"><span class="slider"></span></label>
                         </div>
                     </div>
 
@@ -560,7 +559,7 @@
                                 <div class="tweak-name">Disable Memory Compression</div>
                                 <div class="tweak-desc">Stops Windows compressing RAM (saves CPU at the cost of some capacity).</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="memCompression"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="memCompression"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item">
@@ -568,7 +567,7 @@
                                 <div class="tweak-name">Lock CPU to Max Frequency</div>
                                 <div class="tweak-desc">Request 100% minimum and maximum processor state. Can increase heat and power use and reduce sustained performance.</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="cpuBoost"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="cpuBoost"><span class="slider"></span></label>
                         </div>
 
                         <div class="tweak-item" id="tweakRowNvidia" style="display:none;">
@@ -576,7 +575,7 @@
                                 <div class="tweak-name">NVIDIA Ultra-Low-Latency Flag</div>
                                 <div class="tweak-desc">Sets the EnableRID61684 driver flag for lower render latency (NVIDIA only).</div>
                             </div>
-                            <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="nvidiaRid"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-tweak="nvidiaRid"><span class="slider"></span></label>
                         </div>
                     </div>
                 </div>
@@ -642,7 +641,7 @@
                     </div>
                 </div>
                 <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                    Windows background tasks that phone home on a schedule (compatibility telemetry, CEIP uploads). Switch ON = disabled (optimized), OFF = enabled.
+                    Windows background tasks that phone home on a schedule (compatibility telemetry, CEIP uploads). On means the task runs. Off means it never runs.
                 </p>
 
                 <div class="table-wrapper" style="max-height: 260px; overflow-y:auto;">
@@ -652,7 +651,7 @@
                                 <th>Task</th>
                                 <th>State</th>
                                 <th>Impact</th>
-                                <th>Off</th>
+                                <th>On / off</th>
                             </tr>
                         </thead>
                         <tbody id="tasksTableBody">
@@ -714,7 +713,7 @@
                 </div>
                 <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
                     Curated services that run invisibly in the background, consuming CPU interrupts and network bandwidth.
-                    Switch <strong>ON = disabled (optimized)</strong>, OFF = restored to Windows default.
+                    On means Windows can run the service. Off means it is stopped and stays off.
                     Start type and live status are read from the Service Control Manager, not assumed.
                 </p>
 
@@ -760,7 +759,7 @@
                     <span class="badge badge-neutral" id="gamingCount">…</span>
                 </div>
                 <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                    Select a category or search by feature. Windows may require a sign-out or restart to reflect a change.
+                    Open a category or search. Some changes show up after you sign out or restart.
                 </p>
                 <div class="filter-bar">
                     <input id="catalogSearch" class="adv-search" type="search" placeholder="Search general tweaks" aria-label="Filter general tweaks">
@@ -857,6 +856,7 @@
         </div>
     </div>
 
+    <script src="js/catalog-layout.js"></script>
     <script src="js/app.js"></script>
     <script src="js/dashboard.js"></script>
     <script>
