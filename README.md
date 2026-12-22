@@ -4,7 +4,7 @@
 
 Windows Tweaks is a Windows 10 and 11 desktop app with live resource graphs, guided profiles and 155 searchable settings. Start with a baseline, review one profile, then run the same workload again. A quieter desktop, fewer background processes and higher frame rates are different goals. Results depend on the apps, hardware and Windows build.
 
-[Download v3.3.0](https://github.com/bypass-zzzz/windows-tweaks/releases/tag/v3.3.0) · [Latest installer and portable build](https://github.com/bypass-zzzz/windows-tweaks/releases/latest)
+[Download v3.4.0](https://github.com/bypass-zzzz/windows-tweaks/releases/tag/v3.4.0) · [Latest installer and portable build](https://github.com/bypass-zzzz/windows-tweaks/releases/latest)
 
 **Stuck on an old version?** Builds before v3.1.5 checked a private update feed that has since been retired, so they can never see or fetch newer releases on their own. If no update has arrived in a while, install the [latest release](https://github.com/bypass-zzzz/windows-tweaks/releases/latest) once - that re-points the app at the public feed, and every update after that arrives automatically.
 
