@@ -152,7 +152,7 @@ The Electron interface and the PowerShell engine handle settings locally. Networ
                               | token in X-WT-Token; CORS is
                               | restricted to the app origin
 +-----------------------------+--------------------------------+
-| Renderer UI (public/: index.html, app.js, themes.js, css)    |
+| Renderer UI (public/: index.html, js/, css/)                 |
 |  - vanilla HTML/CSS/JS, no framework, CSP locked to the      |
 |    two loopback ports                                        |
 +--------------------------------------------------------------+
@@ -191,6 +191,7 @@ The repo carries the harnesses that were used to prove the app's behavior, so fu
 | `tools/test-list-truth.ps1` | Compares services, scheduled tasks and startup entries with independent readings after verifying dry-run mode. |
 | `tools/test-dryrun-guard.ps1` | Checks that mutating cmdlets without WhatIf support have a matching guard. |
 | `tools/test-main-resilience.js` | Node harness that loads the real `main.js` with Electron stubbed and a fake clock, then checks backend crash recovery, update retries and restart-to-install behavior. No window, port, or registry access. |
+| `tools/test-themes.js` | Checks text contrast in all 13 themes, that every icon used exists in the shared set, and that every CSS variable used is defined. |
 | `tools/mutation-inventory.ps1` | Inventories every mutation call site in `server.ps1` (cmdlets and external tools) to keep the dry-run guard complete. |
 | `tools/release.ps1` | The gated release runbook: branch and clean-tree check, `GH_TOKEN` validation, push main, create and push the version tag, then `npm run release`. |
 
@@ -210,7 +211,9 @@ The installer, portable exe and unpacked build all carry the app icon and versio
 
 ## Theming
 
-Aurora is the default for new installs. The app remembers your previous selection. Pick from 13 themes using the theme wheel, with arrow keys to cycle, Enter to apply and Escape to close.
+Aurora is the default for new installs. The app remembers your previous selection. Pick from 13 themes using the theme wheel. Pointing at a theme or using the arrow keys previews it live, a click or Enter keeps it, and Escape goes back to the theme you had.
+
+Themes are defined in `public/js/themes.js`, and every icon comes from the shared set in `public/js/icons.js`.
 
 ## Notable design decisions
 

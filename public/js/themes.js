@@ -1,243 +1,195 @@
 /* ==============================================================================
    WINDOWS TWEAKS — THEME ENGINE (js/themes.js)
 
-   Loaded by index.html and splash.html before first paint. Every theme is two
-   authored hex colours. The DARKER of the pair becomes the shell (backgrounds,
-   surfaces, chrome) and the LIGHTER becomes the highlight (accents, glows,
-   fills) — so both "primary/accent" orderings work without a mapping table.
-   The engine writes the whole palette as CSS custom properties inline on
-   <html>; css/style.css reads those variables everywhere. There is no
-   [data-theme] CSS any more, so adding a theme = ONE entry in THEMES below.
+   Loaded by index.html and splash.html before first paint. The active theme is
+   written as CSS custom properties on <html>; css/style.css reads only those
+   variables, so adding a theme = ONE entry in THEMES below.
 
-   The engine still knows how to clear back to the hand-tuned defaults in
-   style.css (the `mono` branch: no inline overrides, no `data-tinted`) but
-   no entry uses it — platinum is the hardcoded default (DEFAULT_ID) and an
-   unknown or missing saved id resolves there, so stale saves from a pruned
-   palette land somewhere valid instead of rendering a half-cleared page.
+   A theme is authored as:
+     inks   four colours that belong together. inks[0] is the accent (buttons,
+            switches, links, active page). All four colour the live graphs, the
+            profile artwork and the logo, so the whole screen changes together.
+     hue    tint of the backgrounds, as an OKLCH hue angle
+     tint   strength of that tint
+     lift   optional: raises (or lowers) the background brightness
 
-   `data-tinted` on <html> marks "coloured theme active" and is what the
-   stylesheet keys its two motion/extra flavours off (mono vs everything else).
+   Backgrounds and text are placed on a fixed OKLCH lightness scale, and accents
+   are lightened until they are readable. A dark accent such as Oxblood's red can
+   therefore never end up as dark text on a dark panel. tools/test-themes.js
+   checks the contrast of every theme.
    ============================================================================== */
 (function () {
     "use strict";
 
     var STORE_KEY = "wt.theme";
+    var DEFAULT_ID = "aurora";   // fresh installs, and saved ids that no longer exist
+    var MIN_CONTRAST = 5.2;      // inks against the raised panel colour
 
-    /* The theme a fresh install (or a stale saved id) lands on. Resolved via
-       byId(), so if platinum is ever pruned the default degrades to the first
-       entry instead of breaking. */
-    var DEFAULT_ID = "aurora";
-
-    /* Authored pairs, in the order they were supplied. */
     var THEMES = [
-        { id: "aurora", name: "Aurora", primary: "#5ce6c0", accent: "#10151c" },
-        { id: "obsidian", name: "Obsidian",   primary: "#ff2d55", accent: "#0d0507" },
-        { id: "oxblood",  name: "Oxblood",    primary: "#8b0000", accent: "#080808" },
-        { id: "midnight", name: "Midnight",   primary: "#080808", accent: "#191970" },
-        { id: "amethyst", name: "Amethyst",   primary: "#080808", accent: "#6a0dad" },
-        { id: "copper",   name: "Copper",     primary: "#252525", accent: "#b87333" },
-        { id: "forest",   name: "Forest",     primary: "#006400", accent: "#151515" },
-        { id: "prussian", name: "Prussian",   primary: "#003153", accent: "#171717" },
-        { id: "azure",    name: "Azure",      primary: "#00bfff", accent: "#121212" },
-        { id: "molten",   name: "Molten",     primary: "#ff4500", accent: "#141414" },
-        { id: "gold",     name: "Gold",       primary: "#d4af37", accent: "#202020" },
-        { id: "platinum", name: "Platinum",   primary: "#ffffff", accent: "#000000" },
-        { id: "slate",    name: "Slate",      primary: "#708090", accent: "#e5e5e5" }
+        { id: "aurora",   name: "Aurora",   note: "Mint and violet on midnight navy", inks: ["#60e8c2", "#af94ff", "#60baff", "#f8b965"], hue: 258, tint: 0.018,
+          surfaces: { base: "#0b0f15", panel: "#10151d", raised: "#131922", text: "#f4f7fc", soft: "#aab5c6", quiet: "#96a4b9" } },
+        { id: "obsidian", name: "Obsidian", note: "Neon rose on black glass",         inks: ["#ff4d6d", "#ff9166", "#d58bff", "#ffc56e"], hue: 10,  tint: 0.007, lift: -0.035 },
+        { id: "oxblood",  name: "Oxblood",  note: "Deep wine and warm leather",       inks: ["#ee6158", "#e6a17c", "#d98cab", "#e5c48f"], hue: 18,  tint: 0.030 },
+        { id: "midnight", name: "Midnight", note: "Periwinkle on deep indigo",        inks: ["#8f9dff", "#6cc4ff", "#bd9bff", "#8ee3e4"], hue: 277, tint: 0.045 },
+        { id: "amethyst", name: "Amethyst", note: "Orchid and rose quartz",           inks: ["#c489ff", "#f48cd0", "#8fa5ff", "#ffba90"], hue: 306, tint: 0.036 },
+        { id: "copper",   name: "Copper",   note: "Warm metal with a patina edge",    inks: ["#e49b60", "#86c7b2", "#dc8674", "#dfc582"], hue: 50,  tint: 0.013 },
+        { id: "forest",   name: "Forest",   note: "Fern and moss under the canopy",   inks: ["#6dd38d", "#c6d870", "#5fcbb8", "#e8c670"], hue: 155, tint: 0.020 },
+        { id: "prussian", name: "Prussian", note: "Blueprint blue and drafting ink",  inks: ["#62aeea", "#72d6d8", "#a0b5ff", "#e8cc90"], hue: 240, tint: 0.038 },
+        { id: "azure",    name: "Azure",    note: "Electric sky on graphite",         inks: ["#2ec6ff", "#7ea5ff", "#5fe8da", "#ffd36b"], hue: 230, tint: 0.010 },
+        { id: "molten",   name: "Molten",   note: "Lava orange over cooled rock",     inks: ["#ff7b47", "#ffb54d", "#ff6680", "#ffdc90"], hue: 38,  tint: 0.013 },
+        { id: "gold",     name: "Gold",     note: "Brushed gold on warm charcoal",    inks: ["#e4bf52", "#f1dca0", "#dd9f56", "#bccc8e"], hue: 88,  tint: 0.011 },
+        { id: "platinum", name: "Platinum", note: "Pure monochrome",                  inks: ["#f3f3f5", "#c0c2ca", "#dcdde2", "#a6a9b3"], hue: 270, tint: 0.002, lift: -0.02 },
+        { id: "slate",    name: "Slate",    note: "Soft steel blue, lower contrast",  inks: ["#afc3d9", "#94d3d8", "#beb9e8", "#e2d2aa"], hue: 250, tint: 0.022, lift: 0.055 }
     ];
 
-    /* ---------- colour math (plain sRGB; the palettes are display colours,
-       not perceptual proofs, and every channel here stays well-behaved) ---- */
-    function hexToRgb(value) {
-        var h = String(value).replace("#", "");
-        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-        var n = parseInt(h, 16);
-        if (isNaN(n)) return { r: 0, g: 0, b: 0 };
-        return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    /* ---------- colour math ---------- */
+    function parse(value) {
+        var n = parseInt(String(value).replace("#", ""), 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     }
-    function clamp(n) { return Math.max(0, Math.min(255, Math.round(n))); }
+    function hex(rgb) {
+        return "#" + rgb.map(function (v) {
+            return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
+        }).join("");
+    }
+    function rgba(value, alpha) { return "rgba(" + parse(value).join(", ") + ", " + alpha + ")"; }
     function mix(a, b, t) {
-        return { r: clamp(a.r + (b.r - a.r) * t), g: clamp(a.g + (b.g - a.g) * t), b: clamp(a.b + (b.b - a.b) * t) };
+        var x = parse(a), y = parse(b);
+        return hex(x.map(function (v, i) { return v + (y[i] - v) * t; }));
     }
-    var WHITE = { r: 255, g: 255, b: 255 }, BLACK = { r: 0, g: 0, b: 0 };
-    function lighten(c, t) { return mix(c, WHITE, t); }
-    function darken(c, t) { return mix(c, BLACK, t); }
-    function rgba(c, a) { return "rgba(" + c.r + ", " + c.g + ", " + c.b + ", " + a + ")"; }
-    function hex(c) { return "#" + [c.r, c.g, c.b].map(function (x) { return x.toString(16).padStart(2, "0"); }).join(""); }
-    /* WCAG relative luminance — used to pick legible foregrounds on fills. */
-    function luminance(c) {
-        var f = function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
-        return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+    function linear(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    function gamma(v) {
+        v = Math.max(0, Math.min(1, v));
+        return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
     }
-    function onColor(c) { return luminance(c) > 0.4 ? "#000000" : "#ffffff"; }
+    function toOklch(value) {
+        var c = parse(value).map(linear);
+        var l = Math.cbrt(0.4122214708 * c[0] + 0.5363325363 * c[1] + 0.0514459929 * c[2]);
+        var m = Math.cbrt(0.2119034982 * c[0] + 0.6806995451 * c[1] + 0.1073969566 * c[2]);
+        var s = Math.cbrt(0.0883024619 * c[0] + 0.2817188376 * c[1] + 0.6299787005 * c[2]);
+        var a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+        var b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+        return { l: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, c: Math.hypot(a, b), h: Math.atan2(b, a) * 180 / Math.PI };
+    }
+    function oklch(L, C, H) {
+        var a = C * Math.cos(H * Math.PI / 180), b = C * Math.sin(H * Math.PI / 180);
+        var l = Math.pow(L + 0.3963377774 * a + 0.2158037573 * b, 3);
+        var m = Math.pow(L - 0.1055613458 * a - 0.0638541728 * b, 3);
+        var s = Math.pow(L - 0.0894841775 * a - 1.2914855480 * b, 3);
+        return hex([
+            gamma(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+            gamma(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+            gamma(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        ]);
+    }
+    /* The same colour at another lightness. `chroma` scales how vivid it is. */
+    function shade(value, L, chroma) {
+        var c = toOklch(value);
+        return oklch(L, c.c * (chroma === undefined ? 1 : chroma), c.h);
+    }
+    function luminance(value) {
+        var c = parse(value).map(linear);
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    }
+    function contrast(a, b) {
+        var x = luminance(a), y = luminance(b);
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    }
+    function readable(value, background) {
+        var c = toOklch(value);
+        while (contrast(value, background) < MIN_CONTRAST && c.l < 0.97) {
+            c.l += 0.01;
+            value = oklch(c.l, c.c, c.h);
+        }
+        return value;
+    }
 
-    /* ---------- the derivation: shell + highlight -> every CSS variable ----- */
-    function derive(shell, hi) {
-        var bgBase = darken(shell, 0.55);
-        var emerald = lighten(hi, 0.18);
-        var violet = darken(hi, 0.25);
-        var rose = lighten(hi, 0.40);
-        var amber = darken(hi, 0.15);
-        var txtFg = onColor(hi);
+    /* ---------- one theme -> every CSS variable ---------- */
+    function derive(theme) {
+        var lift = theme.lift || 0;
+        var given = theme.surfaces || {};
+        function surface(name, L, strength) { return given[name] || oklch(L, theme.tint * strength, theme.hue); }
+
+        var base = surface("base", 0.168 + lift, 0.75);
+        var panel = surface("panel", 0.196 + lift, 0.95);
+        var raised = surface("raised", 0.213 + lift, 1.05);
+        var high = surface("high", 0.255 + lift, 1.2);
+        var text = surface("text", 0.975, 0.3);
+        var soft = surface("soft", 0.79 + lift * 0.6, 1);
+        var quiet = surface("quiet", 0.705 + lift * 0.8, 1.1);
+        var inks = theme.inks.map(function (ink) { return readable(ink, raised); });
+        var accent = inks[0];
+        var onAccent = oklch(0.19, Math.min(toOklch(accent).c, 0.045), toOklch(accent).h);
+
         return {
-            "--bg-base": hex(bgBase),
-            "--bg-surface": hex(shell),
-            "--bg-card": "linear-gradient(150deg, " + rgba(hi, 0.10) + " 0%, " + rgba(hi, 0.02) + " 100%)",
-            "--bg-card-hover": "linear-gradient(150deg, " + rgba(hi, 0.18) + " 0%, " + rgba(hi, 0.04) + " 100%)",
-            "--bg-card-active": "linear-gradient(150deg, " + rgba(hi, 0.24) + " 0%, " + rgba(hi, 0.06) + " 100%)",
-            "--border-subtle": rgba(hi, 0.14),
-            "--border-medium": rgba(hi, 0.26),
-            "--border-accent": rgba(hi, 0.48),
-            "--glass-highlight": "inset 0 1px 0 " + rgba(lighten(hi, 0.20), 0.22),
-            "--text-primary": hex(mix(hi, WHITE, 0.94)),
-            "--text-secondary": hex(mix(lighten(hi, 0.42), { r: 207, g: 207, b: 214 }, 0.5)),
-            "--text-muted": hex(mix(hi, { r: 111, g: 111, b: 120 }, 0.68)),
-            "--accent-cyan": hex(hi),
-            "--accent-cyan-glow": rgba(hi, 0.32),
-            "--accent-emerald": hex(emerald),
-            "--accent-emerald-glow": rgba(emerald, 0.22),
-            "--accent-violet": hex(violet),
-            "--accent-violet-glow": rgba(violet, 0.18),
-            "--accent-rose": hex(rose),
-            "--accent-amber": hex(amber),
-            "--mono-white": hex(emerald),
-            "--mono-light": hex(lighten(hi, 0.55)),
-            "--mono-mid": hex(mix(hi, { r: 142, g: 142, b: 147 }, 0.55)),
-            "--mono-dark": hex(mix(shell, hi, 0.26)),
-            "--gradient-primary": "linear-gradient(180deg, " + hex(lighten(hi, 0.22)) + " 0%, " + hex(hi) + " 50%, " + hex(violet) + " 100%)",
-            "--gradient-surface": "linear-gradient(180deg, " + hex(lighten(shell, 0.06)) + " 0%, " + hex(bgBase) + " 100%)",
-            "--gradient-glass": "linear-gradient(150deg, " + rgba(hi, 0.20) + " 0%, " + rgba(hi, 0.05) + " 50%, " + rgba(hi, 0.10) + " 100%)",
-            "--gradient-text": "linear-gradient(180deg, " + hex(lighten(hi, 0.78)) + " 20%, " + hex(hi) + " 100%)",
-            "--shadow-card": "0 20px 60px rgba(0,0,0,0.75), 0 0 0 1px " + rgba(hi, 0.08) + ", 0 1px 0 " + rgba(lighten(hi, 0.20), 0.10) + " inset",
-            "--shadow-glow": "0 0 34px " + rgba(hi, 0.30),
-            "--shadow-btn": "0 6px 24px " + rgba(hi, 0.34) + ", 0 1px 0 " + rgba(lighten(hi, 0.55), 0.5) + " inset",
-            "--wash-1": rgba(hi, 0.20),
-            "--wash-2": rgba(darken(hi, 0.45), 0.16),
-            "--wash-3": rgba(darken(hi, 0.65), 0.14),
-            "--wash-base": "linear-gradient(180deg, " + hex(lighten(shell, 0.06)) + " 0%, " + hex(bgBase) + " 42%, #000000 100%)",
-            "--app-header-bg": rgba(shell, 0.66),
-            "--scroll-thumb": "linear-gradient(180deg, " + rgba(hi, 0.42) + ", " + rgba(hi, 0.16) + ")",
-            "--scroll-thumb-hover": rgba(hi, 0.62),
-            "--selection-bg": rgba(hi, 0.85),
-            "--selection-fg": txtFg,
-            "--focus-ring": rgba(hi, 0.75),
-            "--badge-active-bg": "linear-gradient(180deg, " + hex(hi) + ", " + hex(violet) + ")",
-            "--badge-active-fg": "#ffffff",
-            "--badge-active-border": rgba(lighten(hi, 0.32), 0.5),
-            "--badge-active-shadow": "0 2px 14px " + rgba(hi, 0.42),
-            "--badge-warning-bg": rgba(hi, 0.16),
-            "--badge-warning-fg": hex(rose),
-            "--badge-warning-border": rgba(hi, 0.34),
-            "--badge-neutral-bg": rgba(hi, 0.08),
-            "--btn-primary-fg": txtFg,
-            "--btn-primary-hover-shadow": "0 6px 28px " + rgba(hi, 0.30) + ", inset 0 1px 0 " + rgba(lighten(hi, 0.78), 0.8),
-            "--nav-active-fg": txtFg,
-            "--nav-active-shadow": "0 2px 18px " + rgba(hi, 0.40) + ", inset 0 1px 0 " + rgba(lighten(hi, 0.68), 0.55),
-            "--nav-active-border": rgba(lighten(hi, 0.32), 0.5),
-            "--metric-icon-bg": rgba(hi, 0.12),
-            "--metric-icon-border": rgba(hi, 0.14),
-            "--metric-icon-fg": hex(rose),
-            "--table-wrapper-bg": rgba(hi, 0.03),
-            "--legend-bg": rgba(hi, 0.05),
-            "--boot-logo-bg": "var(--gradient-primary)",
-            "--boot-logo-border": rgba(lighten(hi, 0.3), 0.28),
-            "--boot-title-grad": "linear-gradient(180deg, " + hex(lighten(hi, 0.78)) + " 22%, " + hex(hi) + " 100%)",
-            "--boot-fill-bg": "linear-gradient(90deg, " + hex(violet) + ", " + hex(lighten(hi, 0.22)) + " 70%, " + rgba(hi, 0.85) + ")",
-            "--boot-fill-glow": "0 0 14px " + rgba(hi, 0.6),
-            "--boot-bar-bg": rgba(hi, 0.12),
-            "--slider-track": rgba(hi, 0.14),
-            "--slider-track-border": rgba(hi, 0.22),
-            "--slider-knob": "linear-gradient(180deg, " + hex(lighten(hi, 0.55)) + ", " + hex(amber) + ")",
-            "--slider-knob-shadow": "0 2px 8px rgba(0,0,0,0.5)",
-            "--slider-checked-bg": "var(--gradient-primary)",
-            "--slider-checked-border": rgba(lighten(hi, 0.32), 0.55),
-            "--slider-checked-glow": "0 0 18px " + rgba(hi, 0.45),
-            "--slider-checked-knob": "#ffffff",
-            "--slider-checked-knob-border": "rgba(255,255,255,0.6)",
-            "--theme-dot-bg": "linear-gradient(180deg, " + hex(lighten(hi, 0.22)) + ", " + hex(violet) + ")",
-            "--theme-dot-shadow": "0 0 10px " + rgba(hi, 0.8),
-            "--theme-hover-shadow": "0 0 18px " + rgba(hi, 0.30),
-            "--brand-pulse": rgba(hi, 0.38),
-            "--adv-caution-bg": rgba(hi, 0.07),
-            "--adv-caution-border": rgba(hi, 0.16),
-            "--select-bg": hex(darken(shell, 0.30)),
-            "--select-bg-hover": hex(darken(shell, 0.18)),
-            "--select-fg": hex(mix(hi, WHITE, 0.92)),
-            "--select-border": rgba(hi, 0.22),
-            "--select-border-hover": rgba(hi, 0.38)
+            "--bg-base": base,
+            "--bg-surface": panel,
+            "--surface": raised,
+            "--surface-high": high,
+            "--text-primary": text,
+            "--text-secondary": soft,
+            "--text-muted": quiet,
+            "--line": rgba(mix(accent, "#ffffff", 0.72), 0.085),
+            "--line-strong": rgba(mix(accent, "#ffffff", 0.72), 0.17),
+            "--hover": rgba(mix(accent, "#ffffff", 0.72), 0.05),
+            "--accent": accent,
+            "--accent-2": inks[1],
+            "--accent-3": inks[2],
+            "--accent-4": inks[3],
+            "--accent-hover": mix(accent, "#ffffff", 0.18),
+            "--accent-soft": rgba(accent, 0.12),
+            "--accent-line": rgba(accent, 0.34),
+            "--on-accent": onAccent,
+            "--wash": rgba(accent, 0.075),
+            "--wash-2": rgba(inks[1], 0.055),
+            "--bolt-top": mix(accent, "#ffffff", 0.82)
         };
     }
 
-    /* Every property the engine may write (used to clear on theme switch). */
-    var MANAGED = Object.keys(derive(hexToRgb("#808080"), hexToRgb("#404040")));
-
     function byId(id) {
         for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i];
-        return THEMES[0];
+        return null;
     }
 
-    /* Resolve the authored pair into the actual direction (dark = shell). */
-    function themed(theme) {
-        var a = hexToRgb(theme.primary), b = hexToRgb(theme.accent);
-        var shell = luminance(a) <= luminance(b) ? a : b;
-        var hi = (shell === a) ? b : a;
-        return { shell: shell, hi: hi };
-    }
-
-    function clear(root) {
-        for (var i = 0; i < MANAGED.length; i++) root.style.removeProperty(MANAGED[i]);
-    }
-
-    function apply(id, persist) {
-        var theme = byId(id);
+    function paint(theme) {
         var root = document.documentElement;
-        clear(root);
-        var colors = themed(theme);
-        if (!theme.mono) {
-            var vars = derive(colors.shell, colors.hi);
-            for (var k in vars) root.style.setProperty(k, vars[k]);
-            root.setAttribute("data-tinted", "true");
-        } else {
-            root.removeAttribute("data-tinted");
-        }
+        var vars = derive(theme);
+        for (var name in vars) root.style.setProperty(name, vars[name]);
         root.setAttribute("data-theme", theme.id);
-        if (persist) {
-            try { localStorage.setItem(STORE_KEY, theme.id); } catch (_) { /* file:// storage may be unavailable */ }
-        }
-        return theme;
+        // Canvases cannot read CSS variables on their own, so they redraw on this.
+        window.dispatchEvent(new CustomEvent("wt-theme", { detail: theme.id }));
     }
 
     function savedId() {
-        /* A stored id only wins if it is still in the palette; anything else
-           (first run, or a theme pruned since the last visit) falls back to
-           the hardcoded default. */
         try {
             var stored = localStorage.getItem(STORE_KEY);
-            for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === stored) return stored;
+            if (byId(stored)) return stored;
         } catch (_) { /* file:// storage may be unavailable */ }
-        return byId(DEFAULT_ID).id;
+        return DEFAULT_ID;
+    }
+
+    function describe(theme) {
+        var vars = derive(theme);
+        return {
+            id: theme.id, name: theme.name, note: theme.note, vars: vars,
+            inks: [vars["--accent"], vars["--accent-2"], vars["--accent-3"], vars["--accent-4"]]
+        };
     }
 
     window.WTTheme = {
         KEY: STORE_KEY,
-        list: function () {
-            return THEMES.map(function (t) {
-                var c = themed(t);
-                var shell = t.mono ? BLACK : c.shell;
-                var hi = t.mono ? WHITE : c.hi;
-                return {
-                    id: t.id, name: t.name, primary: t.primary, accent: t.accent,
-                    shell: hex(shell),
-                    highlight: hex(hi),
-                    /* Wheel-only tones: `core` keeps the pair's dark end visible
-                       at the wedge's inner edge, `gloss` is the specular outer
-                       rim that gives the glass its lit edge. */
-                    core: hex(mix(shell, hi, 0.32)),
-                    gloss: hex(lighten(hi, 0.30))
-                };
-            });
-        },
+        list: function () { return THEMES.map(describe); },
         current: savedId,
-        apply: function (id) { return apply(id, true); },
-        applySaved: function () { return apply(savedId(), false); }
+        shade: shade,
+        contrast: contrast,
+        /* Show a theme without saving it. The picker uses this while browsing. */
+        preview: function (id) { paint(byId(id) || byId(DEFAULT_ID)); },
+        apply: function (id) {
+            var theme = byId(id) || byId(DEFAULT_ID);
+            paint(theme);
+            try { localStorage.setItem(STORE_KEY, theme.id); } catch (_) { /* file:// storage may be unavailable */ }
+            return describe(theme);
+        },
+        applySaved: function () { paint(byId(savedId())); }
     };
 })();

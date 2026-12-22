@@ -3,11 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src http://127.0.0.1:48921 http://127.0.0.1:48922; script-src 'self' 'unsafe-inline'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src http://127.0.0.1:48921 http://127.0.0.1:48922; script-src 'self' 'unsafe-inline'">
     <title>Windows Tweaks // Windows Optimizations for Gaming</title>
     <link rel="stylesheet" href="css/style.css">
-    <link rel="stylesheet" href="css/dashboard.css">
-    <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
+    <link rel="icon" type="image/png" href="assets/icon.png">
     <script src="js/themes.js"></script>
     <script>
         // Apply the saved (or default) theme before first paint so a themed
@@ -15,24 +14,15 @@
         // key live in js/themes.js.
         try { WTTheme.applySaved(); } catch (_) {}
     </script>
-    <style>
-        .titlebar { -webkit-app-region: drag; height: 0; position: fixed; top: 0; left: 0; right: 160px; z-index: 9999; }
-        .win-controls { -webkit-app-region: no-drag; position: absolute; top: 0; right: 0; display: flex; align-items: center; z-index: 10000; height: 40px; }
-        .win-btn { -webkit-app-region: no-drag; width: 46px; height: 40px; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.4); transition: background 0.15s, color 0.15s; }
-        .win-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
-        .win-btn.close-btn:hover { background: #e81123; color: #fff; }
-        .app-header { -webkit-app-region: drag; }
-        .app-header .header-actions, .app-header button, .nav-bar { -webkit-app-region: no-drag; }
-    </style>
 </head>
 <body>
+    <script src="js/icons.js"></script>
 
     <!-- Instant boot overlay: visible before JS/API loads (covers start.bat browser mode too) -->
     <div id="bootOverlay">
-        <div class="boot-rings" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="boot-inner">
-            <div class="boot-logo"><img src="assets/logo.jpg?v=3.3.0" alt="" onerror="this.parentNode.classList.add('boot-logo-fallback');this.remove()"></div>
-            <div class="boot-title">WINDOWS TWEAKS</div>
+            <div class="boot-logo"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg></div>
+            <div class="boot-title">Windows Tweaks</div>
             <div class="boot-bar"><div class="boot-fill"></div></div>
             <div class="boot-status" id="bootStatus">Warming up the engine…</div>
         </div>
@@ -43,24 +33,24 @@
 
     <!-- TOP HEADER -->
     <header class="app-header">
-        <div class="studio-brand"><i></i>Windows Tweaks</div>
-        <button id="findButton"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6"/></svg> Find a setting <kbd>Ctrl K</kbd></button>
+        <div class="studio-brand"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Windows Tweaks</div>
+        <button id="findButton"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg> Find a setting <kbd>Ctrl K</kbd></button>
         <div class="header-actions">
             <button id="btnCreateRestore" class="btn btn-secondary btn-sm" title="Create Windows System Restore Point">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>
                 Restore point
             </button>
             <button id="btnRevertDefaults" class="btn btn-secondary btn-sm" title="Revert all settings to Windows factory defaults">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>
                 Reset defaults
             </button>
             <button id="btnCheckUpdates" class="btn btn-secondary btn-sm" title="Check for app updates">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-update"/></svg>
                 <span id="updateButtonLabel">Check for updates</span>
             </button>
             <button id="btnThemeToggle" class="theme-toggle" title="Change theme" aria-haspopup="dialog" aria-expanded="false">
-                <span class="dot"></span>
-                <span id="themeToggleLabel">Mono</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg>
+                <span id="themeToggleLabel">Aurora</span>
             </button>
         </div>
 
@@ -69,15 +59,9 @@
              the no-drag element is nested inside it. As a sibling, the native drag area
              swallowed hover and clicks on minimize/maximize/close. -->
         <div class="win-controls">
-            <button class="win-btn" id="winMinimize" title="Minimize">
-                <svg width="10" height="1" viewBox="0 0 10 1"><rect width="10" height="1" fill="currentColor"/></svg>
-            </button>
-            <button class="win-btn" id="winMaximize" title="Maximize">
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="0.5" y="0.5" width="9" height="9"/></svg>
-            </button>
-            <button class="win-btn close-btn" id="winClose" title="Close">
-                <svg width="10" height="10" viewBox="0 0 10 10"><line x1="0" y1="0" x2="10" y2="10" stroke="currentColor" stroke-width="1.2"/><line x1="10" y1="0" x2="0" y2="10" stroke="currentColor" stroke-width="1.2"/></svg>
-            </button>
+            <button class="win-btn" id="winMinimize" title="Minimize" aria-label="Minimize"><svg class="win-glyph" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5 5h9"/></svg></button>
+            <button class="win-btn" id="winMaximize" title="Maximize" aria-label="Maximize"><svg class="win-glyph" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" rx="1.5"/></svg></button>
+            <button class="win-btn close-btn" id="winClose" title="Close" aria-label="Close"><svg class="win-glyph" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
         </div>
     </header>
 
@@ -85,41 +69,41 @@
     <nav class="nav-bar">
         <small>Workspace</small>
         <button class="nav-tab active" data-tab="tab-overview" title="Overview & Telemetry">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>
             Overview
         </button>
         <button class="nav-tab" data-tab="tab-routing" title="General Tweaks">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-tweaks"/></svg>
             General tweaks
         </button>
         <button class="nav-tab" data-tab="tab-advanced" title="Performance Tweaks">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-performance"/></svg>
             Performance
         </button>
         <small>System</small>
         <button class="nav-tab" data-tab="tab-system" title="Kernel & Latency Tuning">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-chip"/></svg>
             System tuning
         </button>
         <button class="nav-tab" data-tab="tab-network" title="Network & Ping Lab">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-network"/></svg>
             Network
         </button>
         <button class="nav-tab" data-tab="tab-processes" title="Processes & Debloater">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-processes"/></svg>
             Processes
         </button>
         <button class="nav-tab" data-tab="tab-startup" title="Startup Apps">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-startup"/></svg>
             Startup apps
         </button>
         <button class="nav-tab" data-tab="tab-services" title="Windows Services">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-services"/></svg>
             Services
         </button>
         <small>History</small>
         <button class="nav-tab" data-tab="tab-terminal" title="Execution Console">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-log"/></svg>
             Activity log
         </button>
         <div class="rail-footer">Windows Tweaks <span>v3.3.0</span></div>
@@ -134,57 +118,57 @@
             <div class="page-heading">
                 <h1>Overview</h1>
                 <span id="engineState" role="status">Connecting…</span>
-                <button class="soft-action" id="scanBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M2 12h6l2-5 4 10 2-5h6"/></svg> Find slowdowns</button>
-                <button class="soft-action" id="compareBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16h18M7 16v-5m5 5V5m5 11V9"/></svg> Compare performance</button>
+                <button class="soft-action" id="scanBtn"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg> Find slowdowns</button>
+                <button class="soft-action" id="compareBtn"><svg class="icon" aria-hidden="true"><use href="#i-compare"/></svg> Compare performance</button>
             </div>
             <div class="metrics">
-                <div class="reading" style="--ink:#4ce7bc">
-                    <div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h12v12H6z M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4M10 10h4v4h-4z"/></svg>CPU usage</div>
+                <div class="reading" style="--ink:var(--accent)">
+                    <div><svg class="icon" aria-hidden="true"><use href="#i-chip"/></svg>CPU usage</div>
                     <strong id="valCpu">—</strong><span>%</span>
                     <canvas aria-hidden="true" id="cpuTrend"></canvas>
                 </div>
-                <div class="reading" style="--ink:#af94ff">
-                    <div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v11H3z M7 10v3m5-3v3m5-3v3M6 17v2m4-2v2m4-2v2m4-2v2"/></svg>Memory</div>
+                <div class="reading" style="--ink:var(--accent-2)">
+                    <div><svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg>Memory</div>
                     <strong id="valRam">—</strong><span id="valRamTotal">GB</span>
                     <canvas aria-hidden="true" id="ramTrend"></canvas>
                 </div>
-                <div class="reading" style="--ink:#f8b965">
-                    <div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Processes</div>
+                <div class="reading" style="--ink:var(--accent-4)">
+                    <div><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>Processes</div>
                     <strong id="valProcesses">—</strong><span></span>
                     <canvas aria-hidden="true" id="procTrend"></canvas>
                 </div>
-                <div class="reading" style="--ink:#60baff">
-                    <div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M9 16q3-3 6 0M12 20h.1"/></svg>Latency</div>
+                <div class="reading" style="--ink:var(--accent-3)">
+                    <div><svg class="icon" aria-hidden="true"><use href="#i-latency"/></svg>Latency</div>
                     <strong id="valPing">—</strong><span>ms</span>
                     <canvas aria-hidden="true" id="pingTrend"></canvas>
                 </div>
             </div>
             <div class="section-heading"><h2>Optimization profiles</h2>
-                <button id="undoChanges" class="text-action" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2"/></svg> Undo changes</button>
+                <button id="undoChanges" class="text-action" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg> Undo changes</button>
             </div>
             <div class="profiles">
                 <button class="profile" data-profile="Everyday" disabled>
                     <canvas aria-hidden="true"></canvas>
-                    <strong><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v13H3zM12 17v3m-5 0h10"/></svg>Everyday</strong>
+                    <strong><svg class="icon" aria-hidden="true"><use href="#i-desktop"/></svg>Everyday</strong>
                     <span>A lighter desktop with fewer prompts.</span>
-                    <b>Review changes <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></b>
+                    <b>Review changes <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></b>
                 </button>
                 <button class="profile" data-profile="Gaming" disabled>
                     <canvas aria-hidden="true"></canvas>
-                    <strong><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h6c3-2 5 0 6 5l1 6c0 3-3 3-6-1H8c-3 4-6 4-6 1l1-6c1-5 3-7 6-5zM6 11h4m-2-2v4m7-3h.1m2 2h.1"/></svg>Gaming</strong>
+                    <strong><svg class="icon" aria-hidden="true"><use href="#i-gaming"/></svg>Gaming</strong>
                     <span>Tune capture, background activity and graphics.</span>
-                    <b>Review changes <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></b>
+                    <b>Review changes <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></b>
                 </button>
                 <button class="profile" data-profile="Privacy" disabled>
                     <canvas aria-hidden="true"></canvas>
-                    <strong><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6"/></svg>Privacy</strong>
+                    <strong><svg class="icon" aria-hidden="true"><use href="#i-privacy"/></svg>Privacy</strong>
                     <span>Limit tracking and cloud suggestions.</span>
-                    <b>Review changes <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></b>
+                    <b>Review changes <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></b>
                 </button>
             </div>
             <div class="overview-bottom">
                 <section class="panel">
-                    <div class="section-heading"><h2>System details</h2><button class="text-action" data-open="tab-system">System <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
+                    <div class="section-heading"><h2>System details</h2><button class="text-action" data-open="tab-system">System <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
                     <dl class="hardware">
                         <dt>Processor</dt><dd id="specCpu">Detecting…</dd>
                         <dt>Graphics</dt><dd id="specGpu">Detecting…</dd>
@@ -195,58 +179,49 @@
                     <div class="plan-row"><label for="planPicker">Power plan</label><select id="planPicker" disabled><option>Loading…</option></select><button id="setPlan" class="text-action" disabled>Apply</button></div>
                 </section>
                 <section class="panel latency-panel">
-                    <div class="section-heading"><h2>Network latency</h2><button id="btnManualPing" class="text-action">Ping now <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
+                    <div class="section-heading"><h2>Network latency</h2><button id="btnManualPing" class="text-action">Ping now <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
                     <div class="chart-meta">Cloudflare · 1.1.1.1 <span id="valJitter">Waiting for samples</span></div>
                     <div class="ping-frame"><canvas id="pingCanvas" aria-label="Recent ping times to Cloudflare"></canvas></div>
                     <div class="ping-stats"><span>Min <strong id="pingMin">—</strong> ms</span><span>Avg <strong id="pingAvg">—</strong> ms</span><span>Max <strong id="pingMax">—</strong> ms</span><span>Range <strong id="pingJitter">—</strong> ms</span></div>
                 </section>
             </div>
-            <section class="panel"><div class="section-heading"><h2>Quick settings</h2><button class="text-action" data-open="tab-routing">Browse catalog <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
+            <section class="panel"><div class="section-heading"><h2>Quick settings</h2><button class="text-action" data-open="tab-routing">Browse catalog <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
                 <div id="quickAuditList" class="tweak-list"></div>
             </section>
         </section>
 
         <!-- TAB 2: NETWORK & PING LAB -->
         <section id="tab-network" class="tab-pane">
-            <div style="display:flex; gap:20px; align-items:flex-start; margin-bottom:20px;">
-                <div style="flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:20px;">
+            <div class="page-heading">
+                <div><h1>Network</h1><p>Adapter, DNS and TCP settings for your active connection.</p></div>
+            </div>
+            <div class="columns">
+                <div class="column">
                 <!-- MTU Optimization -->
                 <div class="card">
                     <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
-                            MTU
-                        </div>
+                        <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-packet"/></svg></span>MTU</h2>
                     </div>
-                    <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:16px;">
+                    <p class="card-note">
                         1500 bytes is common on Ethernet. A VPN, tunnel or PPPoE connection may need a smaller MTU. Check your network requirements before changing it.
                     </p>
-                    <div style="background:rgba(255,255,255,0.02); padding:16px; border-radius:var(--radius-md); border:1px solid var(--border-subtle); margin-bottom:16px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                            <span style="font-size:0.82rem; font-weight:600;">Active Subinterface MTU:</span>
-                            <span id="currentMtuDisplay" class="badge badge-active" style="font-size:0.84rem;">-</span>
-                        </div>
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:0.76rem; color:var(--text-muted);">Target:</span>
-                            <span style="font-family:var(--font-mono); font-size:0.78rem; color:#fff;">1500</span>
-                        </div>
-                    </div>
-                    <button id="btnApplyGamingMtu" class="btn btn-primary btn-sm" style="width:100%;">Set MTU to 1500</button>
+                    <dl class="facts">
+                        <dt>Active MTU</dt><dd><span id="currentMtuDisplay" class="badge badge-active">-</span></dd>
+                        <dt>Target</dt><dd>1500</dd>
+                    </dl>
+                    <button id="btnApplyGamingMtu" class="btn btn-primary btn-sm btn-wide">Set MTU to 1500</button>
                 </div>
                 <!-- DNS Benchmark & Switcher -->
                 <div class="card">
                     <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/></svg>
-                            Ultra-Fast Gaming DNS Benchmark
-                        </div>
+                        <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg></span>Ultra-Fast Gaming DNS Benchmark</h2>
                         <button id="btnBenchmarkDns" class="btn btn-secondary btn-sm">Benchmark DNS</button>
                     </div>
-                    <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
+                    <p class="card-note">
                         ISP DNS servers add latency and jitter. Benchmark and apply the lowest latency DNS provider instantly.
                     </p>
 
-                    <div class="table-wrapper" style="max-height: 220px; overflow-y:auto;">
+                    <div class="table-wrapper" style="max-height:220px">
                         <table class="data-table">
                             <thead>
                                 <tr>
@@ -258,20 +233,20 @@
                             </thead>
                             <tbody id="dnsBenchmarkBody">
                                 <tr>
-                                    <td><strong>Cloudflare DNS</strong><br><span style="font-size:0.68rem; color:var(--text-muted);">Cloudflare</span></td>
-                                    <td style="font-family:var(--font-mono); font-size:0.74rem;">1.1.1.1<br>1.0.0.1</td>
+                                    <td><strong>Cloudflare DNS</strong><br><span class="sub">Cloudflare</span></td>
+                                    <td class="mono">1.1.1.1<br>1.0.0.1</td>
                                     <td><span class="badge badge-active">18 ms</span></td>
                                     <td><button class="btn btn-secondary btn-sm" onclick="applyDns(['1.1.1.1', '1.0.0.1'])">Apply</button></td>
                                 </tr>
                                 <tr>
-                                    <td><strong>Google DNS</strong><br><span style="font-size:0.68rem; color:var(--text-muted);">Google</span></td>
-                                    <td style="font-family:var(--font-mono); font-size:0.74rem;">8.8.8.8<br>8.8.4.4</td>
+                                    <td><strong>Google DNS</strong><br><span class="sub">Google</span></td>
+                                    <td class="mono">8.8.8.8<br>8.8.4.4</td>
                                     <td><span class="badge badge-neutral">24 ms</span></td>
                                     <td><button class="btn btn-secondary btn-sm" onclick="applyDns(['8.8.8.8', '8.8.4.4'])">Apply</button></td>
                                 </tr>
                                 <tr>
-                                    <td><strong>Quad9 Secure DNS</strong><br><span style="font-size:0.68rem; color:var(--text-muted);">Quad9</span></td>
-                                    <td style="font-family:var(--font-mono); font-size:0.74rem;">9.9.9.9<br>149.112.112.112</td>
+                                    <td><strong>Quad9 Secure DNS</strong><br><span class="sub">Quad9</span></td>
+                                    <td class="mono">9.9.9.9<br>149.112.112.112</td>
                                     <td><span class="badge badge-neutral">27 ms</span></td>
                                     <td><button class="btn btn-secondary btn-sm" onclick="applyDns(['9.9.9.9', '149.112.112.112'])">Apply</button></td>
                                 </tr>
@@ -280,28 +255,23 @@
                     </div>
                 </div>
                 </div>
-                <div style="flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:20px;">
+                <div class="column">
                 <!-- Network Components (bindings) -->
                 <div class="card">
                     <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
-                            Network Components
-                        </div>
-                        <button id="btnRefreshBindings" class="btn btn-secondary btn-sm">Refresh</button>
+                        <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></span>Network Components</h2>
+                        <button id="btnRefreshBindings" class="btn btn-secondary btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
                     </div>
-                    <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
+                    <p class="card-note">
                         Everything your active adapter is bound to, and whether it is on. "Keep IPv4 and QoS" turns off every component except IPv4 and the QoS Packet Scheduler on the adapters that are actually up.
                     </p>
-                    <div class="badge badge-warning" style="display:block; margin-bottom:14px; line-height:1.5;">
-                        Disabling IPv6 breaks real software on modern Windows - Steam, some browsers, Windows Update and several VPN clients. Disabling Client for Microsoft Networks can break SMB and domain sign-in. Restore puts back exactly what was changed.
+                    <div class="callout"><svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg><span>Disabling IPv6 breaks real software on modern Windows - Steam, some browsers, Windows Update and several VPN clients. Disabling Client for Microsoft Networks can break SMB and domain sign-in. Restore puts back exactly what was changed.</span></div>
+                    <div id="bindingsList" class="bindings">
+                        <span class="empty">Loading component list...</span>
                     </div>
-                    <div id="bindingsList" style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px; font-size:0.8rem;">
-                        <span style="color:var(--text-muted);">Loading component list...</span>
-                    </div>
-                    <div style="display:flex; gap:10px;">
-                        <button id="btnKeepCore" class="btn btn-primary btn-sm" style="flex:1;">Keep IPv4 and QoS</button>
-                        <button id="btnRestoreBindings" class="btn btn-secondary btn-sm" style="flex:1;">Restore Components</button>
+                    <div class="button-row">
+                        <button id="btnKeepCore" class="btn btn-primary btn-sm">Keep IPv4 and QoS</button>
+                        <button id="btnRestoreBindings" class="btn btn-secondary btn-sm">Restore Components</button>
                     </div>
                 </div>
                 </div>
@@ -310,10 +280,7 @@
             <!-- Global Low Latency TCP Stack & NIC Offloads -->
             <div class="card">
                 <div class="card-header">
-                    <div class="card-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
-                        TCP/IP Stack & NIC Hardware Offloading
-                    </div>
+                    <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-transfer"/></svg></span>TCP/IP Stack & NIC Hardware Offloading</h2>
                     <button id="btnApplyNetworkTweaks" class="btn btn-primary btn-sm">Apply All Network Tweaks</button>
                 </div>
 
@@ -394,21 +361,18 @@
                 </div>
 
                 <!-- Network & Ping Lab registry settings, driven by the catalog -->
-                <div class="card" style="margin-top:18px;">
+                <div class="card card-nested">
                     <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 2l20 20M8.5 16.5a5 5 0 017 0M5 12.9a10 10 0 0114 0"/><circle cx="12" cy="20" r="1"/></svg>
-                            Network &amp; Ping Settings
-                        </div>
+                        <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></span>Network &amp; Ping Settings</h2>
                         <span class="badge badge-neutral" id="networkTweakCount">…</span>
                     </div>
-                    <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
+                    <p class="card-note">
                         Lower-latency network settings, grouped with the lab above so everything network-related lives in one place.
                         Each one states who should not enable it.
                     </p>
-                    <input id="networkSearch" type="search" class="adv-search" placeholder="Filter network tweaks" aria-label="Filter network tweaks">
-                <div id="networkGroups" style="display:flex; flex-direction:column; gap:18px;">
-                        <div style="color:var(--text-muted); font-size:0.8rem;">Loading&hellip;</div>
+                    <label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="networkSearch" type="search" class="adv-search" placeholder="Filter network tweaks" aria-label="Filter network tweaks"></label>
+                <div id="networkGroups" class="groups">
+                        <p class="empty">Loading&hellip;</p>
                     </div>
                 </div>
             </div>
@@ -416,14 +380,14 @@
 
         <!-- TAB 3: KERNEL & LATENCY TUNING -->
         <section id="tab-system" class="tab-pane">
+            <div class="page-heading">
+                <div><h1>System tuning</h1><p>Graphics, timer, power and gaming settings.</p></div>
+            </div>
             <div class="grid-cols-2">
                 <!-- GPU & Display Latency -->
                 <div class="card">
                     <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                            GPU & Display Latency Optimizations
-                        </div>
+                        <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-gpu"/></svg></span>GPU & Display Latency Optimizations</h2>
                         <span class="badge badge-active" id="badgeHagsOverall">HAGS Active</span>
                     </div>
 
@@ -465,10 +429,7 @@
                 <!-- CPU Timers, BCD & Kernel RAM Pinning -->
                 <div class="card">
                     <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                            CPU Invariant Timers & Memory Latency
-                        </div>
+                        <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span>CPU Invariant Timers & Memory Latency</h2>
                         <button id="btnApplySystemTweaks" class="btn btn-primary btn-sm">Apply Kernel Tweaks</button>
                     </div>
 
@@ -501,7 +462,7 @@
                             <div class="tweak-left">
                                 <div class="tweak-name">Hybrid Low Latency Power Scheme &amp; USB Suspend</div>
                                 <div class="tweak-desc">Applies the Hybrid Low Latency plan and disables USB selective sleep. It differs from Ultimate Performance in 35 power settings, and the ones that matter keep the CPU out of its idle states and out of boost ramp-down, so it stays at full clock instead of dropping between frames. Costs higher idle heat and fan noise.</div>
-                                <div class="laptop-warning">Not recommended for laptops with bad cooling</div>
+                                <div class="callout"><svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg><span>Not recommended for laptops with bad cooling</span></div>
                             </div>
                             <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="powerPlan"><span class="slider"></span></label>
                         </div>
@@ -512,10 +473,7 @@
             <!-- Windows Gaming & Responsiveness -->
             <div class="card">
                 <div class="card-header">
-                    <div class="card-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        Windows Gaming & Responsiveness
-                    </div>
+                    <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-gaming"/></svg></span>Windows Gaming & Responsiveness</h2>
                     <span class="badge badge-neutral">ON = optimized</span>
                 </div>
 
@@ -571,7 +529,7 @@
                             <label class="switch" title="ON = optimized, OFF = Windows default"><input type="checkbox" data-tweak="cpuBoost"><span class="slider"></span></label>
                         </div>
 
-                        <div class="tweak-item" id="tweakRowNvidia" style="display:none;">
+                        <div class="tweak-item" id="tweakRowNvidia" style="display:none">
                             <div class="tweak-left">
                                 <div class="tweak-name">NVIDIA Ultra-Low-Latency Flag</div>
                                 <div class="tweak-desc">Sets the EnableRID61684 driver flag for lower render latency (NVIDIA only).</div>
@@ -585,7 +543,10 @@
 
         <!-- TAB 4: PROCESSES & DEBLOATER -->
         <section id="tab-processes" class="tab-pane">
-            <div class="grid-cols-2">
+            <div class="page-heading">
+                <div><h1>Processes</h1><p>See what is using your PC and which background tasks are scheduled.</p></div>
+            </div>
+            <div class="column">
                 
                 <!-- Windows Services Debloater: MOVED to the dedicated Services tab.
                      Keeping a second copy of these switches here would mean two
@@ -596,21 +557,18 @@
                 <!-- Live Process Manager -->
                 <div class="card">
                     <div class="card-header">
-                        <div class="card-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                            Processes
-                        </div>
-                        <div style="display:flex; gap:8px;">
-                            <button id="btnRefreshProcesses" class="btn btn-secondary btn-sm">Refresh</button>
-                            <button id="btnPurgeRamTab" class="btn btn-secondary btn-sm">Purge Standby RAM</button>
+                        <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-processes"/></svg></span>Processes</h2>
+                        <div class="actions">
+                            <button id="btnRefreshProcesses" class="btn btn-secondary btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
+                            <button id="btnPurgeRamTab" class="btn btn-secondary btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg>Purge standby RAM</button>
                         </div>
                     </div>
-                    <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
+                    <p class="card-note">
                         CPU shows the share of total processor capacity used since the previous sample. Refreshes every three seconds.
                     </p>
 
-                    <div class="process-filters"><input type="search" id="processSearch" class="adv-search" aria-label="Filter processes" placeholder="Find a process or PID"><select id="processSort" aria-label="Sort processes"><option value="memoryMB">Most memory</option><option value="cpuPercent">Most CPU</option></select></div>
-                    <div class="table-wrapper" style="max-height: 400px; overflow-y:auto;">
+                    <div class="process-filters"><label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="processSearch" class="adv-search" aria-label="Filter processes" placeholder="Find a process or PID"></label><select id="processSort" aria-label="Sort processes"><option value="memoryMB">Most memory</option><option value="cpuPercent">Most CPU</option></select></div>
+                    <div class="table-wrapper" style="max-height:400px">
                         <table class="data-table">
                             <thead>
                                 <tr>
@@ -622,7 +580,7 @@
                                 </tr>
                             </thead>
                             <tbody id="processTableBody">
-                                <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Probing processes…</td></tr>
+                                <tr><td colspan="5" class="empty">Probing processes…</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -632,20 +590,17 @@
             <!-- Scheduled Telemetry Tasks -->
             <div class="card">
                 <div class="card-header">
-                    <div class="card-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        Scheduled Telemetry Tasks
-                    </div>
-                    <div style="display:flex; gap:8px;">
-                        <button id="btnRefreshTasks" class="btn btn-secondary btn-sm">Refresh</button>
+                    <h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></span>Scheduled Telemetry Tasks</h2>
+                    <div class="actions">
+                        <button id="btnRefreshTasks" class="btn btn-secondary btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
                         <button id="btnDisableAllTasks" class="btn btn-primary btn-sm">Disable All</button>
                     </div>
                 </div>
-                <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
+                <p class="card-note">
                     Windows background tasks that phone home on a schedule (compatibility telemetry, CEIP uploads). Switch ON = disabled (optimized), OFF = enabled.
                 </p>
 
-                <div class="table-wrapper" style="max-height: 260px; overflow-y:auto;">
+                <div class="table-wrapper" style="max-height:260px">
                     <table class="data-table">
                         <thead>
                             <tr>
@@ -656,7 +611,7 @@
                             </tr>
                         </thead>
                         <tbody id="tasksTableBody">
-                            <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Probing tasks…</td></tr>
+                            <tr><td colspan="4" class="empty">Probing tasks…</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -665,22 +620,16 @@
 
         <!-- TAB: STARTUP APPS -->
         <section id="tab-startup" class="tab-pane">
-            <div class="card">
-                <div class="card-header">
-                    <div class="card-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                        Startup Applications Manager
-                    </div>
-                    <div style="display:flex; gap:8px; align-items:center;">
-                        <span class="badge badge-neutral" id="startupCount">…</span>
-                        <button id="btnRefreshStartup" class="btn btn-secondary btn-sm">Refresh</button>
-                    </div>
+            <div class="page-heading">
+                <div><h1>Startup apps</h1><p>Review what opens at sign-in. Memory shows the current working sets of matching executables. A dash means no exact match. Switching an app off takes effect next sign-in.</p></div>
+                <div class="actions">
+                    <span class="badge badge-neutral" id="startupCount">…</span>
+                    <button id="btnRefreshStartup" class="btn btn-secondary btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
                 </div>
-                <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                    Review what opens at sign-in. Memory shows the current working sets of matching executables. A dash means no exact match. Switching an app off takes effect next sign-in.
-                </p>
-                <div class="process-filters"><input id="startupSearch" class="adv-search" type="text" placeholder="Filter startup apps… (e.g. discord, steam, nvidia)" autocomplete="off"><select id="startupFilter" aria-label="Filter startup status"><option value="all">All entries</option><option value="enabled">Enabled</option><option value="running">Enabled and running</option><option value="disabled">Disabled</option></select></div>
-                <div class="table-wrapper" style="max-height: 520px; overflow-y:auto; margin-top:16px;">
+            </div>
+            <div class="card">
+                <div class="process-filters"><label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="startupSearch" class="adv-search" type="text" placeholder="Filter startup apps… (e.g. discord, steam, nvidia)" autocomplete="off"></label><select id="startupFilter" aria-label="Filter startup status"><option value="all">All entries</option><option value="enabled">Enabled</option><option value="running">Enabled and running</option><option value="disabled">Disabled</option></select></div>
+                <div class="table-wrapper" style="max-height:520px">
                     <table class="data-table">
                         <thead>
                             <tr>
@@ -692,7 +641,7 @@
                             </tr>
                         </thead>
                         <tbody id="startupTableBody">
-                            <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Loading startup apps…</td></tr>
+                            <tr><td colspan="5" class="empty">Loading startup apps…</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -701,159 +650,119 @@
 
         <!-- TAB: SERVICES -->
         <section id="tab-services" class="tab-pane">
-            <div class="card">
-                <div class="card-header">
-                    <div class="card-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
-                        Windows Services
-                    </div>
-                    <div style="display:flex; gap:8px;">
-                        <button id="btnRefreshServices" class="btn btn-secondary btn-sm">Refresh</button>
-                        <button id="btnDebloatServices" class="btn btn-primary btn-sm">Disable Telemetry Services</button>
-                    </div>
+            <div class="page-heading">
+                <div><h1>Services</h1><p>Curated services that run invisibly in the background, consuming CPU interrupts and network bandwidth. Switch <strong>ON = disabled (optimized)</strong>, OFF = restored to Windows default. Start type and live status are read from the Service Control Manager, not assumed.</p></div>
+                <div class="actions">
+                    <button id="btnRefreshServices" class="btn btn-secondary btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
+                    <button id="btnDebloatServices" class="btn btn-primary btn-sm">Disable Telemetry Services</button>
                 </div>
-                <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                    Curated services that run invisibly in the background, consuming CPU interrupts and network bandwidth.
-                    Switch <strong>ON = disabled (optimized)</strong>, OFF = restored to Windows default.
-                    Start type and live status are read from the Service Control Manager, not assumed.
-                </p>
-
-                <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
-                    <input type="search" id="servicesSearch" class="adv-search" placeholder="Filter by name, function or description…" style="flex:1; min-width:220px;" aria-label="Filter services">
+            </div>
+            <div class="catalog">
+                <div class="process-filters">
+                    <label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="servicesSearch" class="adv-search" placeholder="Filter by name, function or description…" aria-label="Filter services"></label>
                     <span class="badge badge-neutral" id="servicesCount">…</span>
                 </div>
 
-                <div id="servicesGroups">
-                    <p style="color:var(--text-muted); font-size:0.78rem;">Probing services…</p>
+                <div id="servicesGroups" class="groups">
+                    <p class="empty">Loading services…</p>
                 </div>
             </div>
         </section>
 
         <!-- TAB: ADVANCED TWEAKS -->
         <section id="tab-advanced" class="tab-pane">
-            <div class="card">
-                <div class="card-header">
-                    <div class="card-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-                          Performance Tweaks Catalog
-                      </div>
-                      <span class="badge badge-neutral" id="advCount">…</span>
-                  </div>
-                  <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                      Review the trade-offs before applying a change. Settings marked ↻ require a restart.
-                  </p>
-                <input id="advSearch" class="adv-search" type="text" placeholder="Filter tweaks… (e.g. dns, mouse, telemetry)" autocomplete="off">
-                <div id="advGroups" style="display:flex; flex-direction:column; gap:20px; margin-top:16px;">
-                    <div style="color:var(--text-muted); font-size:0.8rem;">Loading catalog…</div>
+            <div class="page-heading">
+                <div><h1>Performance</h1><p>Review the trade-offs before applying a change. <svg class="icon" aria-hidden="true"><use href="#i-restart"/></svg> marks settings that need a restart.</p></div>
+                <span class="badge badge-neutral" id="advCount">…</span>
+            </div>
+            <div class="catalog">
+                <label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="advSearch" class="adv-search" type="text" placeholder="Filter tweaks… (e.g. dns, mouse, telemetry)" autocomplete="off"></label>
+                <div id="advGroups" class="groups">
+                    <p class="empty">Loading catalog…</p>
                 </div>
             </div>
         </section>
 
         <!-- TAB: GENERAL TWEAKS (everything that is not a performance or network tweak) -->
         <section id="tab-routing" class="tab-pane">
-            <div class="card">
-                <div class="card-header">
-                    <div class="card-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-                        General Tweaks
-                    </div>
-                    <span class="badge badge-neutral" id="gamingCount">…</span>
-                </div>
-                <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px;">
-                    Select a category or search by feature. Windows may require a sign-out or restart to reflect a change.
-                </p>
+            <div class="page-heading">
+                <div><h1>General tweaks</h1><p>Select a category or search by feature. Windows may require a sign-out or restart to reflect a change.</p></div>
+                <span class="badge badge-neutral" id="gamingCount">…</span>
+            </div>
+            <div class="catalog">
                 <div class="filter-bar">
-                    <input id="catalogSearch" class="adv-search" type="search" placeholder="Search general tweaks" aria-label="Filter general tweaks">
+                    <label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="catalogSearch" class="adv-search" type="search" placeholder="Search general tweaks" aria-label="Filter general tweaks"></label>
                     <select id="categoryFilter" aria-label="Category"><option value="">All categories</option></select>
                     <select id="stateFilter" aria-label="Setting status"><option value="">Any status</option><option value="active">Applied</option><option value="inactive">Available</option><option value="reboot">Needs restart</option></select>
                 </div>
-                <div id="gamingGroups" style="display:flex; flex-direction:column; gap:20px; margin-top:16px;">
-                    <div style="color:var(--text-muted); font-size:0.8rem;">Loading&hellip;</div>
+                <div id="gamingGroups" class="groups">
+                    <p class="empty">Loading&hellip;</p>
                 </div>
             </div>
         </section>
 
         <!-- TAB 5: EXECUTION CONSOLE -->
         <section id="tab-terminal" class="tab-pane">
+            <div class="page-heading">
+                <div><h1>Activity log</h1><p>Everything the app has read or changed since it opened.</p></div>
+                <div class="actions">
+                    <button id="btnClearTerminal" class="btn btn-secondary btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Clear log</button>
+                </div>
+            </div>
             <div class="card">
-                <div class="card-header">
-                    <div class="card-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-                        Windows Tweaks Engine Activity Stream
-                    </div>
-                    <div style="display:flex; gap:8px;">
-                        <button id="btnClearTerminal" class="btn btn-secondary btn-sm">Clear Log</button>
-                    </div>
-                </div>
-                <div class="terminal-window" id="terminalLog">
-[SYSTEM] Windows Tweaks Engine Initialized.
-[SYSTEM] Connected to Windows Kernel API (System.Net.HttpListener / Native PowerShell).
-[SYSTEM] Ready for low-latency tuning commands.
-                </div>
+                <div class="terminal-window" id="terminalLog"><div class="log-entry-info">[SYSTEM] Windows Tweaks Engine Initialized.</div><div class="log-entry-info">[SYSTEM] Connected to Windows Kernel API (System.Net.HttpListener / Native PowerShell).</div><div class="log-entry-info">[SYSTEM] Ready for low-latency tuning commands.</div></div>
             </div>
         </section>
 
     </main>
 
     <dialog id="reviewDialog" aria-labelledby="reviewTitle">
-        <div class="section-heading"><h2 id="reviewTitle"></h2><button class="close-dialog" aria-label="Close">×</button></div>
+        <div class="section-heading"><h2 class="card-title"><span class="icon-tile" id="reviewIcon"></span><span id="reviewTitle"></span></h2><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
         <p id="reviewDetail"></p>
         <div id="reviewList"></div>
         <div class="dialog-footer"><span role="status" id="reviewStatus"></span><button class="btn btn-primary" id="applySelected">Apply selected</button></div>
     </dialog>
     <dialog id="scanDialog" aria-labelledby="scanTitle">
-        <div class="section-heading"><h2 id="scanTitle">Find slowdowns</h2><button class="close-dialog" aria-label="Close">×</button></div>
+        <div class="section-heading"><h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg></span><span id="scanTitle">Find slowdowns</span></h2><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
         <p id="scanStatus" role="status"></p>
         <div id="scanResults"></div>
         <div class="dialog-footer"><span>Review apps before changing what runs.</span><button class="btn btn-primary" id="scanAgain">Scan again</button></div>
     </dialog>
     <dialog id="compareDialog" aria-labelledby="compareTitle">
-        <div class="section-heading"><h2 id="compareTitle">Compare performance</h2><button class="close-dialog" aria-label="Close">×</button></div>
+        <div class="section-heading"><h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-compare"/></svg></span><span id="compareTitle">Compare performance</span></h2><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
         <p>Record a baseline, change your settings, then record again with the same apps open. Each run averages 10 live samples, about 20 seconds.</p>
         <div id="comparison"></div>
         <div class="dialog-footer"><button id="clearComparison" class="text-action" hidden>Clear</button><span role="status" id="sampleStatus"></span><button id="sampleButton" class="btn btn-primary">Record baseline</button></div>
     </dialog>
     <dialog id="findDialog" aria-labelledby="findTitle">
-        <div class="section-heading"><h2 id="findTitle">Find a setting</h2><button class="close-dialog" aria-label="Close">×</button></div>
-        <input id="globalSearch" type="search" class="adv-search" placeholder="Search by name, category or description" aria-label="Search settings" autofocus>
+        <div class="section-heading"><h2 class="card-title"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></span><span id="findTitle">Find a setting</span></h2><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+        <label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="globalSearch" type="search" class="adv-search" placeholder="Search by name, category or description" aria-label="Search settings" autofocus></label>
         <div id="findResults"></div>
     </dialog>
 
     <!-- TOAST CONTAINER -->
     <div class="toast-container" id="toastContainer"></div>
 
-    <!-- THEME WHEEL — radial picker. The bed / sheen / rims are static glass
-         furniture; the wedges are drawn at runtime from the theme list in
-         js/themes.js. -->
+    <!-- THEME WHEEL — radial picker. Pointing at a wedge (or using the arrow
+         keys) shows that theme on the whole app straight away; nothing is saved
+         until it is applied. The wedges are drawn from the list in js/themes.js. -->
     <div id="themeWheel" class="wheel-overlay" hidden>
         <div class="wheel-panel" id="wheelPanel" role="dialog" aria-modal="true"
-             aria-label="Choose a theme. Arrow keys cycle, Enter applies, Escape closes." tabindex="-1">
+             aria-label="Choose a theme. Arrow keys preview, Enter applies, Escape cancels." tabindex="-1">
             <svg class="wheel-graph" viewBox="0 0 560 560" aria-hidden="true">
-                <defs id="wheelDefs">
-                    <linearGradient id="wheelSheen" x1="0" y1="0" x2="0.35" y2="1">
-                        <stop offset="0" stop-color="rgba(255,255,255,0.12)"/>
-                        <stop offset="0.30" stop-color="rgba(255,255,255,0.03)"/>
-                        <stop offset="0.58" stop-color="rgba(255,255,255,0)"/>
-                        <stop offset="0.86" stop-color="rgba(255,255,255,0.02)"/>
-                        <stop offset="1" stop-color="rgba(255,255,255,0.08)"/>
-                    </linearGradient>
-                </defs>
-                <circle class="wheel-bed" cx="280" cy="280" r="264"></circle>
+                <defs id="wheelDefs"></defs>
+                <circle class="wheel-bed" cx="280" cy="280" r="268"></circle>
                 <g id="wheelSegs"></g>
-                <path class="wheel-sheen" fill-rule="evenodd" fill="url(#wheelSheen)"
-                      d="M 280 28 A 252 252 0 1 0 280 532 A 252 252 0 1 0 280 28 Z
-                         M 280 112 A 168 168 0 1 0 280 448 A 168 168 0 1 0 280 112 Z"></path>
-                <circle class="wheel-rim" cx="280" cy="280" r="252"></circle>
-                <circle class="wheel-rim is-inner" cx="280" cy="280" r="168"></circle>
             </svg>
-            <div class="wheel-center" aria-hidden="true">
-                <div class="wheel-swatches" id="wheelSwatches"><i></i><i></i></div>
-                <div class="wheel-name" id="wheelName">Platinum</div>
-                <div class="wheel-hex" id="wheelHex">#ffffff · #000000</div>
-                <div class="wheel-action" id="wheelAction">Current theme</div>
+            <div class="wheel-center" aria-live="polite">
+                <svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>
+                <div class="wheel-name" id="wheelName"></div>
+                <div class="wheel-note" id="wheelNote"></div>
+                <div class="wheel-swatches" id="wheelSwatches" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <div class="wheel-action" id="wheelAction"></div>
             </div>
-            <button class="wheel-close" id="wheelClose" type="button" aria-label="Close theme picker">✕</button>
-            <div class="wheel-hint">Click to apply · Esc to close</div>
+            <button class="wheel-close" id="wheelClose" type="button" aria-label="Close theme picker"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            <div class="wheel-hint">Point to preview, click to keep, Esc to cancel</div>
         </div>
     </div>
 

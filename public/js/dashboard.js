@@ -80,6 +80,7 @@ async function showProfile(name) {
     const title = undo ? 'Undo profile changes' : name + ' profile';
     review.dataset.undo = String(undo);
     byId('reviewTitle').textContent = title;
+    byId('reviewIcon').innerHTML = wtIcon(undo ? 'undo' : { Everyday: 'desktop', Gaming: 'gaming', Privacy: 'privacy' }[name]);
     byId('reviewDetail').textContent = undo
         ? 'Restore selected values to their state before you applied a profile. Newer changes are preserved.'
         : 'Choose what to apply. Original values are saved on this PC for undo. Items marked Risky start unchecked. Some changes need a restart or a new sign-in.';
@@ -193,7 +194,8 @@ function showSearchResults() {
         if (![item.label, item.id, item.detail, item.group].join(' ').toLowerCase().includes(query)) continue;
         const button = document.createElement('button');
         button.className = 'find-result';
-        button.textContent = item.label;
+        button.innerHTML = wtIcon(WTIcons.category(item.group)) + '<span></span>';
+        button.lastChild.textContent = item.label;
         const tag = document.createElement('small');
         tag.textContent = item.group;
         button.append(tag);
@@ -209,7 +211,7 @@ function showSearchResults() {
         };
         results.append(button);
     }
-    if (!results.childElementCount) results.textContent = 'No settings found. Try a shorter search.';
+    if (!results.childElementCount) results.innerHTML = '<div class="empty">' + wtIcon('search') + '<strong>No settings found</strong>Try a shorter search.</div>';
 }
 byId('globalSearch').oninput = showSearchResults;
 byId('findButton').onclick = () => {
@@ -228,12 +230,15 @@ document.addEventListener('keydown', event => {
 const trends = { cpu: [], ram: [], proc: [], ping: [] };
 function drawTrend(id, value) {
     if (!Number.isFinite(value)) return;
+    trends[id].push(value);
+    if (trends[id].length > 32) trends[id].shift();
+    paintTrend(id);
+}
+function paintTrend(id) {
     const values = trends[id];
-    values.push(value);
-    if (values.length > 32) values.shift();
     const canvas = byId(id + 'Trend');
     const width = canvas.clientWidth;
-    if (!width) return;
+    if (!width || values.length < 2) return;
     const height = canvas.clientHeight;
     canvas.width = width * 2;
     canvas.height = height * 2;
@@ -241,24 +246,26 @@ function drawTrend(id, value) {
     pen.scale(2, 2);
     const high = Math.max(...values);
     const low = Math.min(...values);
-    const stroke = getComputedStyle(canvas).getPropertyValue('--ink').trim();
+    // The tile sets its ink as the CSS colour, which resolves theme variables.
+    const [r, g, b] = getComputedStyle(canvas).color.match(/[\d.]+/g);
+    const ink = alpha => `rgba(${r}, ${g}, ${b}, ${alpha})`;
     const fill = pen.createLinearGradient(0, 0, 0, height);
-    fill.addColorStop(0, stroke + '4a');
-    fill.addColorStop(1, stroke + '03');
+    fill.addColorStop(0, ink(.3));
+    fill.addColorStop(1, ink(0));
     const range = Math.max(high - low, id === 'ram' ? .5 : 3);
+    const points = values.map((sample, i) => ({
+        x: i * width / (values.length - 1),
+        y: height / 2 - (sample - (high + low) / 2) / range * (height - 12)
+    }));
     pen.beginPath();
-    for (let i = 0; i < values.length; i++) {
-        const x = i * width / Math.max(1, values.length - 1);
-        const y = height / 2 - (values[i] - (high + low) / 2) / range * (height - 10);
-        pen.lineTo(x, y);
-    }
-    pen.strokeStyle = stroke;
+    traceCurve(pen, points);
+    pen.strokeStyle = ink(1);
     pen.lineWidth = 1.8;
     pen.stroke();
     pen.lineTo(width, height);
     pen.lineTo(0, height);
     pen.fillStyle = fill;
-    if (values.length > 1) pen.fill();
+    pen.fill();
 }
 
 let sampleRun = null;
@@ -348,7 +355,8 @@ function recordMetrics(data) {
     showComparison();
 }
 
-// Draw each profile once. Keep the landscape stable when telemetry refreshes.
+// Drawn once per theme, in that profile's own colour from the theme. The fixed
+// seed keeps the landscape the same every time.
 function paintProfile(canvas, scene) {
     const context = canvas.getContext('2d');
     const width = 420;
@@ -363,9 +371,16 @@ function paintProfile(canvas, scene) {
     }
     const city = scene === 'Gaming';
     const night = scene === 'Privacy';
-    const palette = city ? ['#211143','#8c3ee6','#ff83ba','#341353','#160d35','#090a23']
-        : night ? ['#081b39','#1a5aa0','#6ddcff','#165688','#0c3564','#061d37']
-        : ['#08272e','#138882','#ffedac','#187077','#10505a','#092c38'];
+    // Everything in the scene is one of the theme's colours at another depth.
+    const theme = getComputedStyle(document.documentElement);
+    const ink = n => theme.getPropertyValue(n === 1 ? '--accent' : '--accent-' + n).trim();
+    const tone = ink(city ? 2 : night ? 3 : 1);
+    const light = ink(night ? 1 : 4);
+    const shade = WTTheme.shade;
+    const palette = [shade(tone,.23,.55), shade(tone,.55,.95), shade(city ? light : tone,.8,.85),
+        shade(tone,.37,.7), shade(tone,.27,.6), shade(tone,.19,.4)];
+    const sun = shade(light,.9,.5);
+    const glint = shade(tone,.9,.45);
     const sky = context.createLinearGradient(0,0,0,175);
     sky.addColorStop(0,palette[0]);
     sky.addColorStop(.63,palette[1]);
@@ -386,12 +401,12 @@ function paintProfile(canvas, scene) {
     if (night) context.arc(x-8,y-6,radius-2,0,Math.PI*2,true);
     context.shadowBlur = 56;
     context.shadowColor = palette[2];
-    context.fillStyle = night ? '#dcffff' : city ? '#ffc589' : '#fff5cc';
+    context.fillStyle = night ? glint : sun;
     context.fill('evenodd');
     if (city) {
         context.clip();
         for (let j=0; j<12; j++) {
-            context.fillStyle = '#f44395';
+            context.fillStyle = shade(tone,.55,1);
             context.fillRect(x-radius, y-22+j*7, radius*2, 1+j*.45);
         }
     }
@@ -405,7 +420,7 @@ function paintProfile(canvas, scene) {
                 context.fillStyle = palette[3+layer];
                 context.fillRect(left,top,size,height-top);
                 if (random()>.6) context.fillRect(left+size/2,top-11,1,15);
-                context.fillStyle = random()>.5 ? '#dc88ff' : '#6be4ff';
+                context.fillStyle = random()>.5 ? shade(tone,.78) : shade(light,.85);
                 for (let row=top+5; row<176; row+=5) {
                     for (let col=left+2; col<left+size-2; col+=4) {
                         if (random()>.71) context.fillRect(col,row,2,1.4);
@@ -414,7 +429,7 @@ function paintProfile(canvas, scene) {
                 left += size+1;
             }
         }
-        context.fillStyle = '#170c2d';
+        context.fillStyle = shade(tone,.2,.5);
         context.fillRect(0,173,width,57);
         context.beginPath();
         for (let j=-18;j<16;j++) {
@@ -425,7 +440,7 @@ function paintProfile(canvas, scene) {
             context.moveTo(0,173+j*j);
             context.lineTo(width,173+j*j);
         }
-        context.strokeStyle = '#cb54faac';
+        context.strokeStyle = shade(tone,.62) + 'ac';
         context.lineWidth = .8;
         context.stroke();
     } else {
@@ -444,7 +459,7 @@ function paintProfile(canvas, scene) {
             context.lineTo(width,height);
             context.fill();
             if (night && layer===0) {
-                context.fillStyle = '#adf0ffb0';
+                context.fillStyle = glint + 'b0';
                 for (let i=0; i<width; i++) {
                     if (ridge[i]<110) context.fillRect(i,ridge[i],1,(110-ridge[i])*(.3+random()*.33));
                 }
@@ -463,7 +478,17 @@ function paintProfile(canvas, scene) {
         }
     }
 }
-for (const card of document.querySelectorAll('.profile')) paintProfile(card.querySelector('canvas'), card.dataset.profile);
+function paintTheme() {
+    for (const card of document.querySelectorAll('.profile')) paintProfile(card.querySelector('canvas'), card.dataset.profile);
+    for (const id of Object.keys(trends)) paintTrend(id);
+}
+paintTheme();
+let themeFrame = 0;
+window.addEventListener('wt-theme', () => {
+    // One repaint per frame, however fast someone sweeps across the theme wheel.
+    cancelAnimationFrame(themeFrame);
+    themeFrame = requestAnimationFrame(paintTheme);
+});
 
 const scanDialog = byId('scanDialog');
 let scanGeneration = 0;
@@ -479,7 +504,8 @@ function scanFinding(label, detail, action, onClick) {
     title.append(description);
     const button = document.createElement('button');
     button.className = 'text-action';
-    button.textContent = action + ' →';
+    button.innerHTML = '<span></span>' + wtIcon('arrow');
+    button.firstChild.textContent = action;
     button.onclick = () => {
         scanDialog.close();
         onClick();

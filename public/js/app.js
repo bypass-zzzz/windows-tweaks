@@ -123,14 +123,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 // -----------------------------------------------------------------------------
-// THEME WHEEL — radial theme picker (replaces the old Mono/Obsidian toggle)
+// THEME WHEEL — radial theme picker
 // Palettes come from js/themes.js; the wheel is drawn here from that same
 // list, so a new theme appears in the picker with no code in this file.
-// The choice persists in localStorage and is applied before first paint by
-// js/themes.js + the inline snippet in index.html (no flash of the wrong theme).
+// Pointing at a wedge previews the theme on the whole app. Only applying it
+// saves the choice; closing the wheel any other way goes back to the saved one.
 // -----------------------------------------------------------------------------
 const SVG_NS = "http://www.w3.org/2000/svg";
-const WHEEL_GEO = { cx: 280, cy: 280, rOut: 252, rIn: 168, gapDeg: 2.0 };
+const WHEEL_GEO = { cx: 280, cy: 280, rOut: 254, rIn: 176, gapDeg: 2.6 };
 
 const wheelState = { built: false, open: false, index: 0, segs: [], lastFocus: null };
 
@@ -140,12 +140,6 @@ function wheelPoint(radius, angleDeg) {
         x: (WHEEL_GEO.cx + radius * Math.cos(a)).toFixed(2),
         y: (WHEEL_GEO.cy + radius * Math.sin(a)).toFixed(2)
     };
-}
-
-function wheelGlow(hexColor, alpha) {
-    const h = String(hexColor).replace("#", "");
-    const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
-    return "rgba(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ", " + alpha + ")";
 }
 
 function themeIndexOf(id) {
@@ -175,20 +169,14 @@ function previewTheme(index) {
     if (!n) return;
     wheelState.index = ((index % n) + n) % n;
     const theme = list[wheelState.index];
+    const isCurrent = theme.id === WTTheme.current();
+    WTTheme.preview(theme.id);
     wheelState.segs.forEach((seg, i) => seg.classList.toggle("is-hot", i === wheelState.index));
-    const name = document.getElementById("wheelName");
-    const hexEl = document.getElementById("wheelHex");
-    const action = document.getElementById("wheelAction");
-    const swatches = document.querySelectorAll("#wheelSwatches i");
-    if (name) name.textContent = theme.name;
-    if (hexEl) hexEl.textContent = theme.primary + " · " + theme.accent;
-    if (action) action.textContent = theme.id === WTTheme.current() ? "Current theme" : "Click to apply";
-    const center = document.querySelector(".wheel-center");
-    if (center) center.style.setProperty("--wheel-glow", wheelGlow(theme.highlight, 0.26));
-    if (swatches.length === 2) {
-        swatches[0].style.background = theme.primary;
-        swatches[1].style.background = theme.accent;
-    }
+    byId("wheelName").textContent = theme.name;
+    byId("wheelNote").textContent = theme.note;
+    byId("wheelAction").textContent = isCurrent ? "In use" : "Click to use";
+    byId("wheelAction").classList.toggle("is-current", isCurrent);
+    byId("wheelSwatches").querySelectorAll("i").forEach((dot, i) => { dot.style.background = theme.inks[i]; });
 }
 
 function applyThemeById(id, announce) {
@@ -212,7 +200,6 @@ function buildThemeWheel() {
     themes.forEach((theme, i) => {
         const a0 = i * ang + half;
         const a1 = (i + 1) * ang - half;
-        const mid = i * ang + ang / 2;
 
         const p1 = wheelPoint(WHEEL_GEO.rOut, a0);
         const p2 = wheelPoint(WHEEL_GEO.rOut, a1);
@@ -223,23 +210,17 @@ function buildThemeWheel() {
             " L " + p3.x + " " + p3.y +
             " A " + WHEEL_GEO.rIn + " " + WHEEL_GEO.rIn + " 0 0 0 " + p4.x + " " + p4.y + " Z";
 
-        // One gradient per wedge: the pair's dark tone at the inner edge,
-        // the highlight through the body, and a lifted gloss on the outer rim
-        // — the ramp that reads as depth instead of a flat crayon stroke.
+        // One gradient per wedge, running through the theme's first two colours,
+        // so the wheel shows what the app will look like and not just an accent.
         const gid = "wg-" + theme.id;
-        const gi = wheelPoint(WHEEL_GEO.rIn + 8, mid);
-        const go = wheelPoint(WHEEL_GEO.rOut - 6, mid);
+        const from = wheelPoint(WHEEL_GEO.rOut, a0);
+        const to = wheelPoint(WHEEL_GEO.rIn, a1);
         const gradient = document.createElementNS(SVG_NS, "linearGradient");
         gradient.setAttribute("id", gid);
         gradient.setAttribute("gradientUnits", "userSpaceOnUse");
-        gradient.setAttribute("x1", gi.x); gradient.setAttribute("y1", gi.y);
-        gradient.setAttribute("x2", go.x); gradient.setAttribute("y2", go.y);
-        const stops = [
-            [0, theme.core],
-            [0.52, theme.highlight],
-            [1, theme.gloss]
-        ];
-        stops.forEach(([offset, color]) => {
+        gradient.setAttribute("x1", from.x); gradient.setAttribute("y1", from.y);
+        gradient.setAttribute("x2", to.x); gradient.setAttribute("y2", to.y);
+        [[0.1, theme.inks[0]], [1, theme.inks[1]]].forEach(([offset, color]) => {
             const stop = document.createElementNS(SVG_NS, "stop");
             stop.setAttribute("offset", String(offset));
             stop.setAttribute("stop-color", color);
@@ -250,20 +231,10 @@ function buildThemeWheel() {
         const seg = document.createElementNS(SVG_NS, "path");
         seg.setAttribute("d", d);
         seg.setAttribute("fill", "url(#" + gid + ")");
-        // Same-paint stroke with a round join softens every corner — the
-        // difference between "painted shard" and "cut glass".
+        // A stroke in the same paint with round joins softens every corner.
         seg.setAttribute("stroke", "url(#" + gid + ")");
-        seg.setAttribute("stroke-width", "2.5");
-        seg.setAttribute("stroke-linejoin", "round");
-        // Real translucency: the blurred app stays faintly visible through the
-        // colour instead of a matte fill sitting on top of it.
-        seg.setAttribute("fill-opacity", "0.78");
-        seg.setAttribute("stroke-opacity", "0.85");
         seg.setAttribute("class", "wheel-seg");
         seg.dataset.themeId = theme.id;
-        // Each wedge carries its own colour as a glow token so hover/hot
-        // states light up in the theme's colour instead of a generic white.
-        seg.style.setProperty("--seg-glow", wheelGlow(theme.highlight, 0.5));
         seg.addEventListener("mouseenter", () => previewTheme(i));
         seg.addEventListener("click", () => {
             applyThemeById(theme.id, true);
@@ -295,6 +266,7 @@ function closeThemeWheel() {
     const overlay = document.getElementById("themeWheel");
     if (!overlay || !wheelState.open) return;
     wheelState.open = false;
+    WTTheme.applySaved();               // drops a preview that was not applied
     overlay.classList.remove("open");
     overlay.classList.add("closing");
     window.setTimeout(() => {
@@ -376,7 +348,7 @@ function initUpdaterFeed() {
         }
         if (status === 'downloaded') readyToInstall = true;
         if (status === 'idle' || status === 'downloaded' || status === 'error' || status === 'retry') {
-            setUpdatesButton(readyToInstall ? 'Restart to install' : 'Check for Updates', false);
+            setUpdatesButton(readyToInstall ? 'Restart to install' : 'Check for updates', false);
         }
         if (status === 'progress') {
             setUpdatesButton(`Downloading ${percent}%`, true);
@@ -533,21 +505,9 @@ function showToast(message, type = "info") {
     }
 
     const toast = document.createElement("div");
-    toast.className = "toast";
-
-    // Icon colours come from CSS custom properties so they follow the active
-    // theme; the inline fallbacks only apply if the vars are missing.
-    const infoC = "var(--accent-cyan, #ffffff)";
-    const okC = "var(--accent-emerald, #ffffff)";
-    const errC = "var(--text-muted, #8e8e93)";
-    const warnC = "var(--accent-amber, #c7c7cc)";
-
-    let icon = `<span class="pulse-dot" style="color:${infoC};"></span>`;
-    if (type === "success") icon = `<span class="pulse-dot" style="color:${okC};"></span>`;
-    if (type === "error") icon = `<span class="pulse-dot" style="color:${errC};"></span>`;
-    if (type === "warn") icon = `<span class="pulse-dot" style="color:${warnC};"></span>`;
-
-    toast.innerHTML = `${icon} <span></span>`;
+    const kind = { success: "success", error: "error", warn: "warning" }[type] || "info";
+    toast.className = "toast toast--" + kind;
+    toast.innerHTML = `${wtIcon(kind)}<span></span>`;
     // textContent, not innerHTML for the message: it is interpolated from tweak
     // ids and labels, and this is the one place a stray < or & would become
     // markup. The icon above is our own literal, so it stays in innerHTML.
@@ -743,12 +703,12 @@ function renderQuickAudit(tweaks) {
     ];
 
     container.innerHTML = items.map(item => `
-        <div class="tweak-item" style="padding:10px 14px;">
+        <div class="tweak-item">
             <div class="tweak-left">
-                <div class="tweak-name" style="font-size:0.8rem;">
+                <div class="tweak-name">
                     ${item.label}
                 </div>
-                <div class="tweak-desc" style="font-size:0.7rem;">${item.desc}</div>
+                <div class="tweak-desc">${item.desc}</div>
             </div>
             <label class="switch" title="ON = optimized, OFF = Windows default">
                 <input type="checkbox" aria-label="${item.label}" data-tweak="${item.id}" ${item.active ? 'checked' : ''}>
@@ -847,7 +807,7 @@ function enumControlHtml(t) {
         `<option value="${escapeHtml(o.v)}"${String(o.v) === cur ? " selected" : ""}>${escapeHtml(o.l)}</option>`
     ).join("");
 
-    return `<div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px; flex-shrink:0;">
+    return `<div class="enum-control">
         <select data-enum-tweak="${escapeHtml(t.id)}" title="Choose a value">${opts}</select>
             </div>`;
 }
@@ -1128,7 +1088,7 @@ function renderCatalog() {
         list = all.filter(t => !NETWORK_TAB_CATEGORIES.includes(t.category) && t.perf !== true);
     }
     if (!list || list.length === 0) {
-        host.innerHTML = `<div style="color:var(--text-muted); font-size:0.8rem; padding:16px;">Loading catalog…</div>`;
+        host.innerHTML = `<p class="empty">Loading catalog…</p>`;
         return;
     }
 
@@ -1170,7 +1130,7 @@ function renderCatalog() {
     });
 
     if (countEl) {
-        countEl.textContent = q ? `${totalMatching} of ${list.length}` : `${list.length}`;
+        countEl.textContent = q ? `${totalMatching} of ${list.length} settings` : `${list.length} settings`;
     }
 
     const matchingCategories = order.filter(c => groups[c] && groups[c].length > 0);
@@ -1194,10 +1154,7 @@ function renderCatalog() {
     // rows live in their own array and never reach renderOrder. Found by GAMMA.
     if (renderOrder.length === 0 && uncategorised.length === 0) {
         host.innerHTML = `
-            <div style="text-align:center; padding:36px 16px; color:var(--text-muted);">
-                <div style="font-size:0.92rem; font-weight:600; margin-bottom:6px; color:var(--text-secondary);">No settings match your filters</div>
-                <div style="font-size:0.78rem;">Clear a filter or try another search.</div>
-            </div>`;
+            <div class="empty">${wtIcon("search")}<strong>No settings match your filters</strong>Clear a filter or try another search.</div>`;
     } else {
         // Counted once per category rather than three times inline in the template.
         const cloudCountFor = c => groups[c].reduce(
@@ -1205,14 +1162,14 @@ function renderCatalog() {
 
         const groupsHtml = renderOrder.map(c => `
             <div class="adv-group">
-                <div class="adv-group-title">${escapeHtml(c)} <span class="adv-group-n">${groups[c].length}</span>${cloudCountFor(c) ? ` <span class="badge badge-neutral" title="${cloudCountFor(c)} of these ${groups[c].length} run against a cloud service">${cloudCountFor(c)} cloud-backed</span>` : ''}</div>
+                <h2 class="adv-group-title"><span class="icon-tile">${wtIcon(WTIcons.category(c))}</span>${escapeHtml(c)} <span class="adv-group-n">${groups[c].length}</span>${cloudCountFor(c) ? ` <span class="badge badge-neutral" title="${cloudCountFor(c)} of these ${groups[c].length} run against a cloud service">${wtIcon("cloud")}${cloudCountFor(c)} cloud-backed</span>` : ''}</h2>
                 <div class="tweak-list">
                 ${groups[c].map(t => `
                     <div class="tweak-item${t.advanced ? ' is-advanced' : ''}">
                         <div class="tweak-left">
-                            <div class="tweak-name">${escapeHtml(t.label)}${t.advanced ? ' <span class="badge badge-warning" title="Real performance effect - read the guidance, some trade security or battery">PERF</span>' : ''}${isCloudDependent(t) ? ` <span class="badge badge-neutral" title="${escapeHtml(cloudReason(t))}">cloud</span>` : ''}${t.reboot ? ' <span class="badge badge-neutral" title="Needs reboot">↻</span>' : ''}${t.needsVerify ? ' <span class="badge badge-danger" title="Registry value not independently verified">unverified</span>' : ''}</div>
+                            <div class="tweak-name">${escapeHtml(t.label)}${t.advanced ? ' <span class="badge badge-warning" title="Real performance effect - read the guidance, some trade security or battery">Performance</span>' : ''}${isCloudDependent(t) ? ` <span class="badge badge-neutral" title="${escapeHtml(cloudReason(t))}">${wtIcon("cloud")}Cloud</span>` : ''}${t.reboot ? ' <span class="badge badge-neutral" title="Needs a restart">${wtIcon("restart")}Restart</span>' : ''}${t.needsVerify ? ' <span class="badge badge-danger" title="Registry value not independently verified">Unverified</span>' : ''}</div>
                             <div class="tweak-desc">${escapeHtml(t.desc)}</div>
-                            ${t.caution ? `<div class="tweak-caution"><span class="tweak-caution-tag">${t.advanced ? 'Before you enable' : 'Note'}</span> ${escapeHtml(t.caution)}</div>` : ''}
+                            ${t.caution ? `<div class="tweak-caution">${wtIcon(t.advanced ? "warning" : "info")}<div><span class="tweak-caution-tag">${t.advanced ? 'Before you enable' : 'Note'}</span> ${escapeHtml(t.caution)}</div></div>` : ''}
                         </div>
                         ${t.type === "enum" ? enumControlHtml(t) : `<label class="switch" title="ON = optimized, OFF = Windows default">
                             <input type="checkbox" aria-label="${escapeHtml(t.label)}" data-tweak="${escapeHtml(t.id)}" ${t.active ? 'checked' : ''}>
@@ -1224,13 +1181,13 @@ function renderCatalog() {
 
         const uncategorisedHtml = uncategorised.length ? `
             <div class="adv-group">
-                <div class="adv-group-title">Uncategorised <span class="adv-group-n">${uncategorised.length}</span>
-                    <span class="badge badge-danger" title="The server sent these without a category">no category</span></div>
+                <h2 class="adv-group-title"><span class="icon-tile">${wtIcon("sliders")}</span>Uncategorised <span class="adv-group-n">${uncategorised.length}</span>
+                    <span class="badge badge-danger" title="The server sent these without a category">No category</span></h2>
                 <div class="tweak-list">
                 ${uncategorised.map(t => `
                     <div class="tweak-item is-advanced">
                         <div class="tweak-left">
-                            <div class="tweak-name">${escapeHtml(t.label)} <span class="badge badge-danger">no category</span></div>
+                            <div class="tweak-name">${escapeHtml(t.label)} <span class="badge badge-danger">No category</span></div>
                             <div class="tweak-desc">${escapeHtml(t.desc || "")}</div>
                         </div>
                         ${t.type === "enum" ? enumControlHtml(t) : `<label class="switch" title="ON = optimized, OFF = Windows default">
@@ -1367,12 +1324,14 @@ function initCanvas() {
     ctx = canvas.getContext("2d");
     resizeCanvas();
     new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+    window.addEventListener("wt-theme", drawPingChart);
 }
 
 function resizeCanvas() {
     if (!canvas) return;
-    canvas.width = canvas.parentElement.clientWidth;
-    canvas.height = canvas.parentElement.clientHeight;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.parentElement.clientWidth * ratio);
+    canvas.height = Math.round(canvas.parentElement.clientHeight * ratio);
     drawPingChart();
 }
 
@@ -1435,72 +1394,68 @@ async function executePing(target = "1.1.1.1") {
 
 function drawPingChart() {
     if (!ctx || !canvas || !canvas.width || !canvas.height) return;
+    // Drawn at the screen's pixel density so the line stays sharp when scaled.
+    const ratio = window.devicePixelRatio || 1;
+    const w = canvas.width / ratio;
+    const h = canvas.height / ratio;
+    const theme = getComputedStyle(document.documentElement);
+    const ink = theme.getPropertyValue("--accent-3").trim();
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
     if (pingHistory.length < 2) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.textAlign = "center";
-        ctx.fillStyle = "#9caabb";
-        ctx.font = "13px Segoe UI";
-        ctx.fillText("Waiting for latency samples…", canvas.width / 2, canvas.height / 2);
+        ctx.fillStyle = theme.getPropertyValue("--text-muted").trim();
+        ctx.font = "13px 'Segoe UI', sans-serif";
+        ctx.fillText("Waiting for latency samples…", w / 2, h / 2);
         return;
     }
-    const w = canvas.width;
-    const h = canvas.height;
-
-    ctx.clearRect(0, 0, w, h);
 
     const maxVal = Math.max(...pingHistory) + 3;
     const minVal = Math.max(0, Math.min(...pingHistory) - 3);
-    const stepX = w / (pingHistory.length - 1);
+    const right = w - 10;           // room for the marker on the newest sample
+    const points = pingHistory.map((val, i) => ({
+        x: i * right / (pingHistory.length - 1),
+        y: h - (val - minVal) / (maxVal - minVal) * (h - 24) - 12
+    }));
+    const last = points[points.length - 1];
 
-    // Gradient fill under the line — monochrome iOS
     const gradient = ctx.createLinearGradient(0, 0, 0, h);
-    gradient.addColorStop(0, "rgba(87, 183, 255, 0.35)");
-    gradient.addColorStop(1, "rgba(255, 255, 255, 0.0)");
-
+    gradient.addColorStop(0, ink + "4d");
+    gradient.addColorStop(1, ink + "00");
     ctx.beginPath();
-    pingHistory.forEach((val, i) => {
-        const x = i * stepX;
-        const norm = (val - minVal) / (maxVal - minVal);
-        const y = h - (norm * (h - 24)) - 12;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-
-    ctx.lineTo((pingHistory.length - 1) * stepX, h);
+    traceCurve(ctx, points);
+    ctx.lineTo(last.x, h);
     ctx.lineTo(0, h);
-    ctx.closePath();
     ctx.fillStyle = gradient;
     ctx.fill();
 
-    // Draw the bright stroke
     ctx.beginPath();
-    pingHistory.forEach((val, i) => {
-        const x = i * stepX;
-        const norm = (val - minVal) / (maxVal - minVal);
-        const y = h - (norm * (h - 24)) - 12;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-
-    ctx.strokeStyle = "#60baff";
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Draw pulse dot on last point
-    const lastVal = pingHistory[pingHistory.length - 1];
-    const lastX = (pingHistory.length - 1) * stepX;
-    const lastNorm = (lastVal - minVal) / (maxVal - minVal);
-    const lastY = h - (lastNorm * (h - 24)) - 12;
-
-    ctx.beginPath();
-    ctx.arc(lastX, lastY, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#60baff";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(lastX, lastY, 8, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+    traceCurve(ctx, points);
+    ctx.strokeStyle = ink;
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 8, 0, Math.PI * 2);
+    ctx.fillStyle = ink + "33";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = ink;
+    ctx.fill();
+}
+
+// Smooth line through every sample. The control points sit level with the
+// samples, so the curve never dips below or rises above a real reading.
+function traceCurve(pen, points) {
+    pen.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1];
+        const b = points[i];
+        const middle = (a.x + b.x) / 2;
+        pen.bezierCurveTo(middle, a.y, middle, b.y, b.x, b.y);
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -1728,8 +1683,8 @@ async function runDnsBenchmark() {
         const tbody = document.getElementById("dnsBenchmarkBody");
         tbody.innerHTML = list.map(item => `
             <tr>
-                <td><strong>${item.name}</strong><br><span style="font-size:0.68rem; color:var(--text-muted);">${item.provider}</span></td>
-                <td style="font-family:var(--font-mono); font-size:0.74rem;">${item.primary}<br>${item.secondary}</td>
+                <td><strong>${item.name}</strong><br><span class="sub">${item.provider}</span></td>
+                <td class="mono">${item.primary}<br>${item.secondary}</td>
                 <td><span class="badge ${item.latency < 25 ? 'badge-active' : item.latency < 999 ? 'badge-neutral' : 'badge-inactive'}">${item.latency < 999 ? item.latency + ' ms' : 'Timeout'}</span></td>
                 <td><button class="btn btn-secondary btn-sm" onclick="applyDns(['${item.primary}', '${item.secondary}'])">Apply</button></td>
             </tr>
@@ -1890,17 +1845,17 @@ function renderServiceGroups() {
         const noneOff = canBulk && cur.every(s => !s.isOptimized);
         return `
         <div class="adv-group" data-group="${escapeHtml(g.id)}">
-            <div class="adv-group-title">
-                ${escapeHtml(g.title)}
+            <h2 class="adv-group-title">
+                <span class="icon-tile">${wtIcon("services")}</span>${escapeHtml(g.title)}
                 <span class="adv-group-n">${items.length}</span>
                 ${canBulk
-                    ? `<span style="display:inline-flex; gap:6px;">
-                        <button class="btn btn-primary btn-sm" data-group-bulk="${escapeHtml(g.id)}" data-bulk-restore="0" ${allOff ? "disabled" : ""}>Disable all</button>
+                    ? `<span class="actions">
+                        <button class="btn btn-secondary btn-sm" data-group-bulk="${escapeHtml(g.id)}" data-bulk-restore="0" ${allOff ? "disabled" : ""}>Disable all</button>
                         <button class="btn btn-secondary btn-sm" data-group-bulk="${escapeHtml(g.id)}" data-bulk-restore="1" ${noneOff ? "disabled" : ""}>Restore all</button>
                     </span>`
-                    : `<span class="badge badge-neutral" title="No bulk action for this group">no bulk action</span>`}
-            </div>
-            <p style="font-size:0.76rem; color:var(--text-secondary); margin:2px 0 10px;">
+                    : `<span class="badge badge-neutral" title="No bulk action for this group">No bulk action</span>`}
+            </h2>
+            <p class="card-note">
                 ${escapeHtml(g.desc || "")}
             </p>
             <div class="tweak-list">
@@ -1913,7 +1868,7 @@ function renderServiceGroups() {
                             ${s.status ? `<span class="badge ${s.status === "Running" ? "badge-active" : "badge-neutral"}">${escapeHtml(s.status)}</span>` : ""}
                         </div>
                         <div class="tweak-desc">${escapeHtml(s.displayName || "")}</div>
-                        ${s.description ? `<div class="tweak-desc" style="opacity:0.75;">${escapeHtml(s.description)}</div>` : ""}
+                        ${s.description ? `<div class="tweak-desc">${escapeHtml(s.description)}</div>` : ""}
                     </div>
                     <label class="switch" title="ON = disabled (optimized), OFF = running">
                         <input type="checkbox" data-service="${escapeHtml(s.name)}" ${s.isOptimized ? "checked" : ""}>
@@ -1924,7 +1879,7 @@ function renderServiceGroups() {
         </div>`;
     }).join("");
 
-    host.innerHTML = html || `<p style="color:var(--text-muted); font-size:0.78rem;">No services match that filter.</p>`;
+    host.innerHTML = html || `<p class="empty">No services match that filter.</p>`;
     if (countEl) countEl.textContent = `${shown} of ${cachedServices.length}`;
 }
 
@@ -1997,8 +1952,8 @@ async function fetchTasks() {
 
         tbody.innerHTML = list.map(t => `
             <tr>
-                <td><strong>${t.displayName}</strong><br><span style="font-size:0.68rem; color:var(--text-muted); font-family:var(--font-mono);">${t.path}</span></td>
-                <td><span class="badge ${t.state === 'Disabled' || t.state === 'NotFound' ? 'badge-active' : 'badge-neutral'}">${t.state.toUpperCase()}</span></td>
+                <td><strong>${t.displayName}</strong><br><span class="sub mono">${t.path}</span></td>
+                <td><span class="badge ${t.state === 'Disabled' || t.state === 'NotFound' ? 'badge-active' : 'badge-neutral'}">${t.state}</span></td>
                 <td><span class="badge ${t.impact === 'High' ? 'badge-warning' : 'badge-neutral'}">${t.impact}</span></td>
                 <td>
                     <label class="switch switch-sm" title="ON = disabled (optimized), OFF = enabled">
@@ -2150,7 +2105,7 @@ function renderStartupApps() {
     }
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:32px 16px; color:var(--text-muted); font-size:0.82rem;">${q ? `No startup apps match "${escapeHtml(q)}"` : 'No startup applications found.'}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="empty">${q ? `No startup apps match "${escapeHtml(q)}"` : 'No startup applications found.'}</td></tr>`;
         return;
     }
 
@@ -2167,11 +2122,11 @@ function renderStartupApps() {
         return `
             <tr>
                 <td>
-                    <div style="font-weight:600; color:var(--text-primary); font-size:0.84rem;">${safeName}</div>
-                    <div style="font-size:0.7rem; color:var(--text-muted); font-family:var(--font-mono); max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${safeCommand}">${safeCommand}</div>
+                    <strong>${safeName}</strong>
+                    <div class="sub mono startup-command" title="${safeCommand}">${safeCommand}</div>
                 </td>
-                <td style="color:var(--text-secondary); font-size:0.8rem;">${safePublisher}</td>
-                <td><span class="badge badge-neutral" style="font-size:0.7rem;">${safeLocation}</span></td>
+                <td>${safePublisher}</td>
+                <td><span class="badge badge-neutral">${safeLocation}</span></td>
                 <td>${memory}</td>
                 <td>
                     <label class="switch" title="${app.scope === 'Inventory' ? 'Managed externally' : app.enabled ? 'Enabled at startup — click to disable' : 'Disabled — click to enable'}">
@@ -2187,7 +2142,7 @@ function renderStartupApps() {
 async function fetchStartupApps() {
     const tbody = document.getElementById("startupTableBody");
     if (tbody && (!cachedStartupApps || cachedStartupApps.length === 0)) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--text-muted);">Probing startup applications…</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="empty">Loading startup apps…</td></tr>`;
     }
     try {
         const res = await fetch(`${API_BASE}/api/startup`);
@@ -2197,7 +2152,7 @@ async function fetchStartupApps() {
         appendLog(`[STARTUP] Loaded ${cachedStartupApps.length} startup items.`);
     } catch (e) {
         console.error("fetchStartupApps error", e);
-        if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:20px; color:#ff453a;">Failed to load startup apps: ${escapeHtml(e.message)}</td></tr>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="empty is-error">Failed to load startup apps: ${escapeHtml(e.message)}</td></tr>`;
     }
 }
 
@@ -2244,22 +2199,18 @@ async function loadBindings() {
         const data = await res.json();
         const rows = Array.isArray(data.bindings) ? data.bindings : [];
         if (!rows.length) {
-            host.innerHTML = `<span style="color:var(--text-muted);">No adapter bindings reported.</span>`;
+            host.innerHTML = `<span class="empty">No adapter bindings reported.</span>`;
             return;
         }
         host.innerHTML = rows.map(r => {
             const on = !!r.enabled;
-            const col = on ? "var(--text-primary)" : "var(--text-muted)";
-            const mark = on
-                ? `<span style="color:#ff6b6b; font-weight:700;">ON</span>`
-                : `<span style="opacity:0.55;">off</span>`;
-            return `<div style="display:flex; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:1px solid var(--border-subtle);">
-                <span style="color:${col}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(r.display || r.component)}</span>
-                <span style="font-family:var(--font-mono); flex-shrink:0;">${mark}</span>
+            return `<div class="binding${on ? " is-on" : ""}">
+                <span>${escapeHtml(r.display || r.component)}</span>
+                <span class="badge ${on ? "badge-active" : "badge-neutral"}">${on ? "On" : "Off"}</span>
             </div>`;
         }).join("");
     } catch (e) {
-        host.innerHTML = `<span style="color:#ff6b6b;">Could not read bindings: ${escapeHtml(e.message)}</span>`;
+        host.innerHTML = `<span class="empty is-error">Could not read bindings: ${escapeHtml(e.message)}</span>`;
     }
 }
 

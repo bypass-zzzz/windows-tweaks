@@ -7,266 +7,51 @@
 <script src="js/themes.js"></script>
 <script>try { WTTheme.applySaved(); } catch (_) {}</script>
 <style>
-  /* ==========================================================================
-     SPLASH - black stage, white W, then out.
-     One motion language, shared with the in-app #bootOverlay and with
-     public/css/style.css. The two easing curves below are the canonical ones
-     from style.css :root; splash.html is a separate document with its own
-     <style> and cannot read that file, so they are repeated rather than
-     reinvented differently.
-     ========================================================================== */
-  :root {
-    --ease-out-expo: cubic-bezier(0.32, 0.72, 0, 1);
-    --ease-sheen:     cubic-bezier(0.45, 0, 0.55, 1);
-    --dur-sheen: 0.9s;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-font-smoothing: antialiased; }
-  html, body { height: 100%; }
-
+  /* Shown while the app starts. Uses the active theme's colours from
+     js/themes.js and matches #bootOverlay in css/style.css, which follows it. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background: #000;
-    color: #fff;
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', sans-serif;
-    display: flex; align-items: center; justify-content: center;
-    min-height: 100vh; overflow: hidden; user-select: none;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    user-select: none;
     -webkit-app-region: drag;
-    /* Pure black stage. The W is the only lit thing in it. The wash picks up
-       the active theme's highlight colour; it stays white until the engine
-       has run. */
-    background-image: radial-gradient(ellipse 55% 38% at 50% 46%, var(--wash-1, rgba(255,255,255,0.055)) 0%, transparent 62%);
+    color: var(--text-primary, #f4f7fc);
+    font: 400 14px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+    background:
+      radial-gradient(420px 340px at 50% 36%, var(--wash, rgba(96,232,194,.075)), transparent 72%),
+      radial-gradient(420px 300px at 50% 112%, var(--wash-2, rgba(175,148,255,.055)), transparent 72%),
+      var(--bg-base, #0b0f15);
   }
-
-  .stage {
-    position: relative;
-    display: flex; align-items: center; justify-content: center;
-    width: 100%; min-height: 100vh;
+  .wrap { width: 300px; text-align: center; animation: rise .5s cubic-bezier(.32,.72,0,1); }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  .logo .icon { width: 132px; height: 132px; animation: glow 2.6s ease-in-out infinite; }
+  @keyframes glow {
+    0%, 100% { filter: drop-shadow(0 0 16px var(--accent-soft)); }
+    50% { filter: drop-shadow(0 0 36px var(--accent-line)); }
   }
-
-  .wrap {
-    position: relative; z-index: 1;
-    width: 340px; text-align: center;
-    animation: rise 0.55s var(--ease-out-expo) both;
-  }
-  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-
-  /* -- concentric rings radiating out from behind the W -------------------
-     These sit inside .logo-stage rather than being centred on .stage, so they
-     emanate from the letter itself. Centring them on the stage put them around
-     the title instead, which read as a stray circle across the text. */
-  .logo-stage {
-    position: relative;
-    width: 104px; height: 104px;
-    margin: 0 auto 26px;
-  }
-  .rings {
-    position: absolute;
-    top: 50%; left: 50%;
-    width: 104px; height: 104px;
-    margin: -52px 0 0 -52px;
-    pointer-events: none;
-    z-index: 0;
-  }
-  .rings i {
-    position: absolute; inset: 0;
-    border-radius: 50%;
-    border: 1px solid rgba(255,255,255,0.42);
-    opacity: 0;
-    animation: ringOut 2.6s cubic-bezier(0.2, 0.6, 0.2, 1) infinite;
-  }
-  .rings i:nth-child(2) { animation-delay: 0.86s; }
-  .rings i:nth-child(3) { animation-delay: 1.72s; }
-  @keyframes ringOut {
-    0%   { transform: scale(0.55); opacity: 0; }
-    12%  { opacity: 0.85; }
-    100% { transform: scale(3.1); opacity: 0; }
-  }
-
-  .wrap {
-    position: relative; z-index: 1;
-    width: 340px; text-align: center;
-    animation: rise 0.55s var(--ease-out-expo) both;
-  }
-  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-
-  /* -- the W ---------------------------------------------------------------
-     The asset is a white Georgia W on a near-black gradient. The old tile was a
-     white gradient plate with a white glow, which described the previous art
-     (a black B on white) and nothing else. It is now a dark plate, so the
-     letter reads against the same ground it sits on in the app. */
-  .logo {
-    position: relative;
-    width: 104px; height: 104px;
-    border-radius: 26px; overflow: hidden;
-    background: var(--boot-logo-bg, #0b0b0e);
-    border: 1px solid var(--boot-logo-border, rgba(255,255,255,0.10));
-    isolation: isolate;
-    animation: logoIn 0.85s var(--ease-out-expo) both,
-               wGlow 3.1s ease-in-out 0.85s infinite;
-  }
-  @keyframes logoIn {
-    from { opacity: 0; transform: scale(0.84) rotate(-4deg); }
-    to   { opacity: 1; transform: scale(1) rotate(0); }
-  }
-  /* Breathing halo. Kept separate from logoIn so the two can run at different
-     rates without one restarting the other. */
-  @keyframes wGlow {
-    0%, 100% { box-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 12px 48px rgba(255,255,255,0.14); }
-    50%      { box-shadow: 0 0 0 1px rgba(255,255,255,0.14), 0 16px 74px rgba(255,255,255,0.30); }
-  }
-
-  /* The W occupies ~51% of the image width and ~36% of its height, so at 1:1 in
-     a 104px tile the letter renders about 36px tall. Scaling up and letting the
-     tile clip is what makes the letter the subject rather than the plate. */
-  .logo img {
-    width: 100%; height: 100%; object-fit: cover;
-    transform: scale(1.72); transform-origin: 50% 47%;
-    display: block;
-  }
-
-  /* Travelling light: a diagonal band swept across the letter. `screen` lifts the
-     already-white W to a bloom where the band crosses it and barely touches the
-     near-black ground, so the sweep reads as light on the letter rather than a
-     rectangle sliding past. Four passes, then it holds - it must never still be
-     moving once the app is usable. */
-  .logo::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(105deg,
-      transparent 36%,
-      rgba(255,255,255,.12) 44%,
-      rgba(255,255,255,.95) 50%,
-      rgba(255,255,255,.12) 56%,
-      transparent 64%);
-    transform: translateX(-130%);
-    mix-blend-mode: screen;
-    animation: logoSheen var(--dur-sheen) var(--ease-sheen) 0.55s 4 both;
-  }
-  @keyframes logoSheen {
-    from { transform: translateX(-130%); }
-    to   { transform: translateX(130%); }
-  }
-
-  /* -- type ---------------------------------------------------------------
-     Wiped in with a clip-path rather than faded, so it reads as the letters being
-     laid down rather than appearing. */
-  .splash-title {
-    font-size: 1.24rem; font-weight: 800; letter-spacing: .26em; text-indent: .26em;
-    background: var(--boot-title-grad, linear-gradient(180deg, #fff 22%, #b8b8c0 100%));
-    -webkit-background-clip: text; background-clip: text;
-    -webkit-text-fill-color: transparent; color: transparent;
-    animation: wipe 0.8s var(--ease-out-expo) 0.28s both;
-  }
-  @keyframes wipe {
-    from { clip-path: inset(0 100% 0 0); transform: translateY(6px); }
-    to   { clip-path: inset(0 0 0 0);   transform: none; }
-  }
-
-  .sub {
-    margin-top: 10px;
-    font-size: 0.62rem; letter-spacing: 0.44em; text-indent: 0.44em;
-    font-weight: 600; color: rgba(255,255,255,0.42);
-    animation: fadeUp 0.7s var(--ease-out-expo) 0.52s both;
-  }
-  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-
-  .tag {
-    display: inline-block; margin-top: 16px;
-    padding: 5px 12px; border-radius: 999px;
-    border: 1px solid rgba(255,255,255,0.12);
-    background: rgba(255,255,255,0.035);
-    font-family: ui-monospace, 'SF Mono', Consolas, monospace;
-    font-size: 0.58rem; letter-spacing: 0.16em;
-    color: rgba(255,255,255,0.52);
-    animation: fadeUp 0.7s var(--ease-out-expo) 0.66s both;
-  }
-
-  /* -- progress ----------------------------------------------------------- */
-  .bar {
-    margin-top: 26px; height: 3px; border-radius: 999px;
-    background: var(--boot-bar-bg, rgba(255,255,255,0.08)); overflow: hidden;
-    animation: fadeUp 0.6s var(--ease-out-expo) 0.8s both;
-  }
-  .bar > div {
-    height: 100%; width: 0%;
-    border-radius: 999px;
-    background: var(--boot-fill-bg, linear-gradient(90deg, rgba(255,255,255,0.35), #fff 70%, rgba(255,255,255,0.85)));
-    box-shadow: var(--boot-fill-glow, 0 0 14px rgba(255,255,255,0.55));
-    transition: width 0.45s var(--ease-out-expo);
-    position: relative; overflow: hidden;
-  }
-  /* A second, faster highlight travelling along the filled portion, so the bar
-     looks alive even while the percentage is not changing. */
-  .bar > div::after {
-    content: ""; position: absolute; inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent);
-    transform: translateX(-100%);
-    animation: barShimmer 1.5s ease-in-out infinite;
-  }
-  @keyframes barShimmer {
-    0%   { transform: translateX(-100%); }
-    60%, 100% { transform: translateX(100%); }
-  }
-
-  .row {
-    margin-top: 12px;
-    display: flex; justify-content: space-between; align-items: center;
-    font-family: ui-monospace, 'SF Mono', Consolas, monospace;
-    font-size: 0.62rem; color: rgba(255,255,255,0.44);
-    animation: fadeUp 0.6s var(--ease-out-expo) 0.9s both;
-  }
-  .dots::after {
-    content: ""; animation: dots 1.4s steps(4, end) infinite;
-  }
-  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
-
-  .cool {
-    margin-top: 26px;
-    font-size: 0.68rem; color: rgba(255,255,255,0.30);
-    transition: opacity 0.2s ease;
-    animation: fadeUp 0.6s var(--ease-out-expo) 1.05s both;
-  }
-
-  /* Pinned to the bottom of the stage, not of .wrap. .wrap is position:relative
-     (it carries the z-index that lifts it above the rings), so a .foot left
-     inside it resolved against .wrap and landed just under the progress row
-     instead of at the foot of the window. It is a direct child of .stage for
-     that reason - do not move it back inside .wrap. */
-  .foot {
-    position: absolute; bottom: 26px; left: 0; right: 0;
-    text-align: center;
-    font-size: 0.58rem; letter-spacing: 0.2em;
-    color: rgba(255,255,255,0.20);
-    animation: fadeUp 0.6s var(--ease-out-expo) 1.2s both;
-  }
-
-  /* Reduced motion removes movement, never content. The logo stays lit and
-     fully opaque; only the sweep, the rings and the wipes stop. */
+  h1 { margin-top: 18px; font-size: 27px; font-weight: 650; letter-spacing: -.7px; }
+  .tag { color: var(--text-muted, #96a4b9); }
+  .bar { height: 4px; margin-top: 38px; border-radius: 4px; background: var(--accent-soft); overflow: hidden; }
+  .bar > div { width: 0; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent-3), var(--accent)); transition: width .45s cubic-bezier(.32,.72,0,1); }
+  .row { display: flex; justify-content: space-between; margin-top: 12px; color: var(--text-secondary, #aab5c6); font-size: 13px; font-variant-numeric: tabular-nums; }
+  #status, .cool { transition: opacity .2s; }
+  .cool { min-height: 42px; margin-top: 34px; color: var(--text-muted, #96a4b9); font-size: 13px; }
   @media (prefers-reduced-motion: reduce) {
-    .logo::after, .rings i, .bar > div::after, .dots::after { display: none; }
-    .logo, .wrap, .splash-title, .sub, .tag, .bar, .row, .cool, .foot {
-      animation: none !important;
-      opacity: 1 !important;
-      transform: none !important;
-      clip-path: none !important;
-    }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 </style>
 </head>
 <body>
-<div class="stage">
-  <div class="wrap">
-    <div class="logo-stage">
-      <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="logo"><img src="assets/logo.jpg?v=3.3.0" alt="Windows Tweaks" onerror="this.style.display='none'"></div>
-    </div>
-    <h1 class="splash-title">WINDOWS TWEAKS</h1>
-    <div class="sub">OPTIMIZATIONS</div>
-    <div class="tag">v3.3.0 </div>
-    <div class="bar"><div id="fill"></div></div>
-    <div class="row"><span id="status" class="dots">Waking the engine</span><span id="pct">0%</span></div>
-    <div class="cool" id="cool">Polishing every pixel.</div>
-  </div>
-  <div class="foot">Windows Optimizations for Gaming</div>
+<script src="js/icons.js"></script>
+<div class="wrap">
+  <div class="logo"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg></div>
+  <h1>Windows Tweaks</h1>
+  <div class="tag">Version 3.3.0</div>
+  <div class="bar"><div id="fill"></div></div>
+  <div class="row"><span id="status">Waking the engine</span><span id="pct">0%</span></div>
+  <div class="cool" id="cool">Polishing every pixel…</div>
 </div>
 <script>
 (function () {
