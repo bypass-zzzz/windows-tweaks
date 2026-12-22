@@ -538,6 +538,11 @@ async function main() {
     Check('a relaunched copy starts the app instead', b.spawnArgs.some(isBackend), JSON.stringify(b.spawnArgs));
     process.argv = process.argv.filter(a => a !== '--wt-elevated');
 
+    // Pressing a switch also presses its card. Any :active transform on the card
+    // moves the switch out from under the pointer, and the click never lands.
+    const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+    Check('pressing a card does not move the switches inside it', !/\.card:active[^{]*\{[^}]*transform:/.test(css));
+
     realLog('\n=== RESULT ===');
     realLog('  passed: ' + passed);
     realLog('  failed: ' + failed);

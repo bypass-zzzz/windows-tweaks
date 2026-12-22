@@ -1489,7 +1489,7 @@ input:checked + .slider:before {
     transition-duration: var(--dur-instant);
 }
 
-/* Cards lift on hover and settle when pressed. Tweak rows must NOT move:
+/* Cards lift on hover. Tweak rows must NOT move:
    a transform changes the hit box too, so with the pointer parked on the
    absolute bottom edge of a row the row lifts out from under it, hover
    drops, the row settles back and the cycle repeats - the bottom-edge
@@ -1512,10 +1512,8 @@ input:checked + .slider:before {
 .tweak-item.is-advanced:hover {
     box-shadow: inset 3px 0 0 -1px var(--accent-amber), 0 6px 16px rgba(0, 0, 0, 0.28);
 }
-.card:active {
-    transform: translateY(0) scale(var(--press-scale));
-    transition-duration: var(--dur-instant);
-}
+/* No :active transform on cards: a card can be a list thousands of pixels tall,
+   so scaling it moves the pressed switch away before release and loses the click. */
 .tweak-item:active {
     background: rgba(255, 255, 255, 0.09);
     transition-duration: var(--dur-instant);
